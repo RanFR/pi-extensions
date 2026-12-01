@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 = engines.node floor (same as pi 1.7), 24 = previous LTS, 26 = current LTS
+        node-version: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      # Verify the bundle through the npm copy of pi (no installed release in CI) and build the archives.
+      - run: node scripts/pack.mjs --pi node_modules/@earendil-works/pi-coding-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-extensions-node-${{ matrix.node-version }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+            dist/manifest.json
+          if-no-files-found: error

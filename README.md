@@ -1,0 +1,104 @@
+# pi-extensions
+
+[RanFR](https://github.com/RanFR) 的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.7.0**（`@earendil-works/pi-coding-agent@1.7.0`，精确锁定在根 `package.json`）。
+
+## 扩展一览
+
+| 目录                                                 | 注册                                                           | 功能                                                                                                | 运行时依赖         |
+| ---------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------ |
+| [ask-user-question](extensions/ask-user-question/)   | 工具 `ask_user_question`                                       | TUI 弹窗向用户提一个问题（自由输入 / 单选 / 多选），暂停 agent 直到回答；结构化输出供 codemode 读取 | 无                 |
+| [shell-timeout](extensions/shell-timeout/)           | 钩子                                                           | 给内置 bash / powershell 工具的 `timeout` 设默认 300 s、上限 600 s                                  | 无                 |
+| [todo](extensions/todo/)                             | 工具 `todo`、命令 `/todos`                                     | 任务列表（list / add / set / toggle / clear），状态存于 session entries，分支 / 重载后自动重建      | 无                 |
+| [codex-tools](extensions/codex-tools/)               | 命令 `/init` `/diff` `/review` `/recap`                        | 从 codex CLI 移植：生成 AGENTS.md、工作区 diff 查看器、P0–P3 结构化审查、会话速览。Apache-2.0       | 无                 |
+| [commit](extensions/commit/)                         | 命令 `/commit`                                                 | 一次低推理模型调用生成 Conventional Commits 消息并提交；`/commit check` 先审阅                      | 无                 |
+| [pi-batch-runner](extensions/pi-batch-runner/)       | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                     | 无                 |
+| [pi-schedule-prompt](extensions/pi-schedule-prompt/) | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行             | `croner`、`nanoid` |
+
+每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。
+
+## 目录结构
+
+```
+├── package.json / package-lock.json   workspaces: extensions/*；devDependencies 精确锁定 pi 与工具链
+├── tsconfig.json                      全部扩展 + 测试的类型检查（allowImportingTsExtensions, verbatimModuleSyntax）
+├── tsconfig.strict-index.json         额外开启 noUncheckedIndexedAccess 的扩展（目前 pi-batch-runner）
+├── biome.json / .prettierrc.json      lint（biome）与格式（prettier：tab、双引号、printWidth 150）
+├── vitest.config.ts                   test/**/*.test.ts
+├── extensions/<name>/                 一个扩展一个目录：index.ts（或 package.json 里声明的入口）、源码、README、LICENSE、test/
+├── scripts/
+│   ├── link.mjs                       开发期：把 extensions/* symlink 到 ~/.pi/agent/extensions/
+│   ├── verify-bundle.mjs              用 pi 真实的扩展加载器加载暂存产物，断言 0 错误 + 期望的工具 / 命令
+│   ├── pack.mjs                       暂存 → 拷贝运行时依赖 → 跨平台检查 → 导入检查 → verify → tar.gz / zip / sha256 / manifest
+│   └── lib/pi-package.mjs             定位用来验证的 pi（已安装的 release 优先，其次 node_modules）
+├── THIRD_PARTY_LICENSES.md            随包的第三方许可声明
+└── dist/                              npm run pack 的产物（gitignore）
+```
+
+## 环境要求
+
+- Node.js ≥ 22.19.0（与 pi 1.7 一致）、npm
+- 本机安装 pi（`pi --version` 为 1.7.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
+
+## 开发
+
+```bash
+npm install            # 安装 pi 类型/运行时、vitest、prettier、biome，以及各扩展声明的运行时依赖（croner、nanoid）
+npm run link           # symlink 7 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
+# 在 pi 会话里 /reload；改代码后即时生效，不需要复制
+npm run check          # format:check → lint → typecheck → test，推送前必须全绿
+```
+
+`npm run link -- --agent-dir <dir>` 可以指向一个临时的 agent 目录（例如测试不同 pi 版本时），`--dry-run` 只打印将要做的动作，`npm run unlink` 移除指向本仓库的 symlink。link 只动与本仓库同名的条目，其它扩展不受影响；同名的旧散文件（如 `todo.ts`）会被移走，因为它和 `todo/` 目录会注册同一个工具，pi 会拒绝加载其中一个。
+
+其它命令：
+
+| 命令                        | 作用                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| `npm run typecheck`         | `tsc --noEmit`（全部）+ `tsc -p tsconfig.strict-index.json`                                 |
+| `npm test` / `npm run test` | vitest；`pi-schedule-prompt/test/integration.test.ts` 会用真实 pi 加载器 + 本地假模型跑一遍 |
+| `npm run format`            | prettier 写入                                                                               |
+| `npm run pack`              | 生成离线包（见下）                                                                          |
+| `npm run verify`            | 对 `npm run pack -- --keep-stage` 留下的 `dist/stage` 单独跑加载验证                        |
+
+提交前钩子（prettier + biome 只检查暂存文件）：`git config core.hooksPath .githooks`，每个 clone 设置一次。
+
+## 打包与离线安装
+
+```bash
+npm run check && npm run pack
+```
+
+产物在 `dist/`：`pi-extensions-<版本>.tar.gz`（Windows 11 自带的 `tar` 可直接解压）、同内容的 `.zip`（装了 `zip` 时）、各自的 `.sha256`、`manifest.json`（记录验证所用的 pi 版本）。包内是 7 个扩展目录 + `INSTALL.md` + `THIRD_PARTY_LICENSES.md` + `manifest.json`，解压到 `%USERPROFILE%\.pi\agent\extensions\` 即完成安装，不需要 npm、网络或改 `settings.json`。完整的 Windows 11 / Linux / macOS 步骤、旧布局清理与排错见包内 `INSTALL.md`。
+
+`npm run pack` 在打包前做的事，任何一项失败都不会产出包：
+
+1. **暂存**：只拷贝 pi 会读取的文件（去掉 `test/`、工具配置、点文件），并写出精简的 `package.json`（名称、版本、描述、许可、运行时依赖、`pi.extensions`）。
+2. **运行时依赖**：按 `dependencies` 声明拷贝 npm 包（含传递依赖，去掉 `.d.ts`、source map、文档、测试）到扩展自己的 `node_modules/`；同一包出现两个版本则报错。
+3. **跨平台检查**（目标是 Windows 11 x64，而打包机通常是 Linux）：依赖不得限定 `os` / `cpu`、不得含 `.node` / `.dll` / `.so` 等二进制；路径不得含 Windows 非法字符、保留设备名、结尾点或空格；不得有仅大小写不同的重名；不得有 symlink。
+4. **导入检查**：源码里的每个裸导入必须是 Node 内置模块、pi 提供的包（`@earendil-works/pi-ai` / `pi-agent-core` / `pi-coding-agent` / `pi-tui`、`typebox`）或能在扩展自己的 `node_modules/` 里找到——防止开发期靠 npm 提升的邻居依赖蒙混过关。
+5. **加载验证**：把暂存目录复制到系统临时目录下的一个 scratch agent 目录，用 pi 的 `DefaultResourceLoader` 加载：0 error、0 warning，每个扩展都被发现，注册的工具 / 命令与 `scripts/verify-bundle.mjs` 里的 `EXPECTED` 完全一致，且没有命令遮蔽 pi 内置命令。
+6. **归档**：`tar -czf`、`zip -9 -r -X`，计算 sha256，写 `manifest.json`。
+
+## 跟进 pi 新版本
+
+1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。
+2. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
+3. `npm run check`：类型错误和 `integration.test.ts` 会最先暴露 API 变化；按 pi 的 `CHANGELOG.md` 里 Breaking Changes 修。
+4. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。
+5. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`，在 `CHANGELOG.md` 记一行，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
+
+## 新增扩展
+
+1. `extensions/<name>/index.ts`（默认导出 `function (pi: ExtensionAPI)`），或其它入口 + `package.json` 里 `"pi": { "extensions": ["./src/index.ts"] }`。
+2. `package.json`：`name`、`version`、`description`、`license`、`type: "module"`；用到的 pi 包写进 `peerDependencies`（范围 `*`），**不要**写进 `dependencies`（pi 会在加载时映射到自己的副本，带一份会造成重复模块并收到警告）；真正的运行时依赖用精确版本写进 `dependencies`：开发期 `npm install` 会把它们装到根 `node_modules/`（与其它依赖版本冲突时嵌套在扩展自己的 `node_modules/` 下，目前 nanoid 5 与 vite 带的 nanoid 3 就是这样），jiti 从扩展文件向上查找就能解析；打包时 `pack.mjs` 再把它们收回扩展目录。
+3. 在 `scripts/verify-bundle.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm run pack` 失败。
+4. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。
+5. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`），这样将来 pi 若改用 Node 原生类型剥离也能加载；不许硬编码按键，走 `KeybindingsManager`。
+
+## 与 pi-config 的关系
+
+`pi-config` 仓库继续存放**非扩展**配置（`settings.json` / `models.json` / `mcp.json` / `prompts/` / `themes/` / `AGENTS.md`），同步到 `~/.pi/agent/` 根目录；扩展统一在本仓库维护，不要再复制回 `pi-config/extensions/`。离线机的 `settings.json` 不要保留 `packages` 字段（`pi install git:` / `npm:` 来源在离线机无法安装，pi 每次启动都会警告并重试）。
+
+## 许可
+
+[MIT](LICENSE) © 2026 RanFR。例外：`extensions/codex-tools/` 为 OpenAI Codex 的衍生作品，Apache-2.0（目录内附 `LICENSE` 与 `NOTICE`）；`extensions/pi-schedule-prompt/` 为 tintinweb 的 MIT 作品之分支（目录内附 `LICENSE`）；`extensions/todo/` 改编自 pi 的示例（MIT）。汇总见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

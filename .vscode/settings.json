@@ -1,0 +1,37 @@
+{
+	"editor.insertSpaces": false,
+	"editor.formatOnSave": true,
+	"editor.defaultFormatter": "esbenp.prettier-vscode",
+	"files.trimTrailingWhitespace": true,
+	"files.insertFinalNewline": true,
+	"files.eol": "\n",
+	"files.exclude": {
+		"**/*.tsbuildinfo": true,
+		"**/.DS_Store": true
+	},
+	"files.readonlyInclude": {
+		"**/node_modules/**/*.*": true,
+		"**/package-lock.json": true,
+		"**/dist/**/*.*": true
+	},
+	"search.exclude": {
+		"**/node_modules": true,
+		"**/dist": true
+	},
+	"js/ts.tsdk.path": "node_modules/typescript/lib",
+	"js/ts.preferences.quoteStyle": "double",
+	"js/ts.preferences.importModuleSpecifier": "relative",
+	"typescript.tsc.autoDetect": "off",
+	"[yaml]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode",
+		"editor.tabSize": 2
+	},
+	"[json]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode",
+		"editor.insertSpaces": false
+	},
+	"[jsonc]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode",
+		"editor.insertSpaces": false
+	}
+}

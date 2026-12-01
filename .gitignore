@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build output of `npm run pack`
+dist/
+
+# TypeScript
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*.local
+
+# Logs
+*.log
+npm-debug.log*

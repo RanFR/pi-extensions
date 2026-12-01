@@ -1,0 +1,32 @@
+{
+	"$schema": "https://biomejs.dev/schema.json",
+	"root": true,
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"noNonNullAssertion": "off",
+				"useConst": "error"
+			},
+			"suspicious": {
+				"noExplicitAny": "off",
+				"noEmptyInterface": "off",
+				"noControlCharactersInRegex": "off"
+			}
+		}
+	},
+	"formatter": {
+		"enabled": false
+	},
+	"assist": {
+		"actions": {
+			"source": {
+				"organizeImports": "off"
+			}
+		}
+	},
+	"files": {
+		"includes": ["extensions/**/*.ts", "scripts/**/*.mjs", "*.config.ts"]
+	}
+}

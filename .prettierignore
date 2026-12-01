@@ -1,0 +1,12 @@
+# Not source, or generated
+node_modules/
+dist/
+package-lock.json
+*.tsbuildinfo
+
+# No file type for prettier to act on
+extensions/*/LICENSE
+extensions/*/NOTICE
+
+# Data files with a tested contract, not prose
+extensions/*/examples/*.md

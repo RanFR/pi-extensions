@@ -1,0 +1,30 @@
+#!/bin/sh
+# Pre-commit hygiene: prettier --check + biome lint on the staged files.
+# Enable once per clone:  git config core.hooksPath .githooks
+# Bypass for a single commit: git commit --no-verify
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.mjs' '*.json' '*.md' '*.yml' '*.yaml')
+[ -z "$staged" ] && exit 0
+
+# Do not touch files that no longer exist (renamed away or deleted after staging).
+staged=$(printf '%s\n' $staged | while IFS= read -r file; do [ -f "$file" ] && printf '%s\n' "$file"; done)
+[ -z "$staged" ] && exit 0
+
+status=0
+
+prettier_readable=$(printf '%s\n' $staged | grep -v -E '(^|/)(LICENSE|NOTICE)$' || true)
+if [ -n "$prettier_readable" ]; then
+	echo "Running Prettier check on staged files..."
+	npx --no-install prettier --check $prettier_readable || status=1
+fi
+
+lintable=$(printf '%s\n' $staged | grep -E '\.(ts|mjs)$' || true)
+if [ -n "$lintable" ]; then
+	echo "Running Biome lint on staged files..."
+	npx --no-install biome lint $lintable || status=1
+fi
+
+if [ "$status" -ne 0 ]; then
+	echo "Pre-commit checks failed. Run 'npm run format' and fix lint errors, then re-stage." >&2
+	exit 1
+fi
