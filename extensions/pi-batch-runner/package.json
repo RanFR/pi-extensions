@@ -1,0 +1,30 @@
+{
+	"name": "pi-batch-runner",
+	"version": "1.2.0",
+	"private": true,
+	"type": "module",
+	"description": "pi 批处理扩展：在单个 TUI 窗口中顺序执行清单文件中的多个提示词任务",
+	"keywords": [
+		"pi",
+		"extension",
+		"batch",
+		"tui",
+		"prompts"
+	],
+	"author": {
+		"name": "RanFR",
+		"url": "https://github.com/RanFR"
+	},
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

@@ -1,0 +1,16 @@
+{
+	"name": "pi-shell-timeout",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "钩子：给内置 bash / powershell 工具的 timeout 设默认值 300s、上限 600s",
+	"license": "MIT",
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

@@ -1,0 +1,19 @@
+{
+	"name": "pi-todo",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "todo 工具（list / add / set / toggle / clear）与 /todos 命令；状态存于 session entries",
+	"license": "MIT",
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"typebox": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

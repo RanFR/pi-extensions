@@ -1,0 +1,18 @@
+{
+	"name": "pi-commit",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "/commit：单次模型调用生成 Conventional Commits 消息并提交；/commit check 先审阅再决定",
+	"license": "MIT",
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

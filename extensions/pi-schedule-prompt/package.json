@@ -1,0 +1,31 @@
+{
+	"name": "pi-schedule-prompt",
+	"version": "0.7.0",
+	"private": true,
+	"type": "module",
+	"description": "Pi's Heartbeat - A pi extension for scheduling recurring and one-shot main agent or background prompts with cron-like functionality",
+	"author": "tintinweb",
+	"contributors": [
+		"RanFR"
+	],
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"dependencies": {
+		"croner": "10.0.1",
+		"nanoid": "5.1.11"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-agent-core": "*",
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"typebox": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./src/index.ts"
+		]
+	}
+}

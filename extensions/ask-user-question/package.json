@@ -1,0 +1,19 @@
+{
+	"name": "pi-ask-user-question",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "ask_user_question 工具：TUI 弹窗向用户提问（自由输入 / 单选 / 多选），暂停 agent 直到用户回答",
+	"license": "MIT",
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"typebox": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}
