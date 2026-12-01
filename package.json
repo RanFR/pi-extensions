@@ -1,6 +1,6 @@
 {
 	"name": "pi-extensions",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"private": true,
 	"type": "module",
 	"description": "RanFR 的 pi 扩展合集：统一开发、检查与离线打包（Windows / Linux / macOS）",
@@ -12,11 +12,12 @@
 		"node": ">=22.19.0"
 	},
 	"scripts": {
-		"check": "npm run format:check && npm run lint && npm run typecheck && npm run test",
+		"check": "npm run format:check && npm run lint && npm run typecheck && npm run knip && npm run test",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "biome lint .",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.strict-index.json",
+		"knip": "knip",
 		"test": "vitest run",
 		"link": "node scripts/link.mjs",
 		"unlink": "node scripts/link.mjs --unlink",
@@ -27,6 +28,7 @@
 		"@biomejs/biome": "2.6.9",
 		"@earendil-works/pi-coding-agent": "1.7.0",
 		"@types/node": "22.20.7",
+		"knip": "6.49.0",
 		"prettier": "3.10.1",
 		"typescript": "7.0.2",
 		"vitest": "5.1.2"

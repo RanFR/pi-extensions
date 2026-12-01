@@ -66,6 +66,12 @@ function scheduleLabel(job: CronJob): string {
  * Create and manage the cron widget
  */
 export class CronWidget {
+	private readonly storage: CronStorage;
+	private readonly scheduler: CronScheduler;
+	private readonly pi: ExtensionAPI;
+	private readonly isVisible: () => boolean;
+	/** Session this widget belongs to; jobs bound to another session are not its rows. */
+	private readonly sessionId: string | undefined;
 	private refreshInterval?: NodeJS.Timeout;
 	private ctx?: ExtensionContext;
 	/** Render trigger captured from the mount factory. Refreshes re-render the
@@ -77,13 +83,12 @@ export class CronWidget {
 	private mounted = false;
 	private unsubscribe: () => void;
 
-	constructor(
-		private storage: CronStorage,
-		private scheduler: CronScheduler,
-		private pi: ExtensionAPI,
-		private isVisible: () => boolean,
-		private sessionId: string | undefined = undefined,
-	) {
+	constructor(storage: CronStorage, scheduler: CronScheduler, pi: ExtensionAPI, isVisible: () => boolean, sessionId?: string) {
+		this.storage = storage;
+		this.scheduler = scheduler;
+		this.pi = pi;
+		this.isVisible = isVisible;
+		this.sessionId = sessionId;
 		// Re-render on add/remove/update/fire/error so the row count, status icons,
 		// and counters stay current without waiting for the 30s tick.
 		this.unsubscribe = this.pi.events.on("cron:change", () => this.refresh());

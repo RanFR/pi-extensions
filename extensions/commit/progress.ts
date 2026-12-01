@@ -144,7 +144,7 @@ export function listenForInterrupt(ctx: ExtensionCommandContext, onInterrupt: ()
 }
 
 /** `12s`, and from a minute on `2m05s`. */
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
 	const seconds = Math.max(0, Math.floor(ms / 1000));
 	if (seconds < 60) return `${seconds}s`;
 	return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;

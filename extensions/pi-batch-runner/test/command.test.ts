@@ -17,6 +17,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// The command layer's diagnostics go through lib/debug.ts; capture them here
+// instead of letting them reach the real temp directory.
+vi.mock("../lib/debug.ts", () => ({ debug: vi.fn(), debugLogPath: () => "/unused" }));
+import { debug } from "../lib/debug.ts";
+
 // ============================================================================
 // Fake infrastructure
 // ============================================================================
@@ -273,6 +278,7 @@ async function setup(worldOpts?: SetupOpts) {
 afterEach(() => {
 	for (const w of openWorlds.splice(0)) fs.rmSync(w.tmp, { recursive: true, force: true });
 	vi.restoreAllMocks();
+	vi.mocked(debug).mockClear();
 });
 
 // ============================================================================
@@ -286,6 +292,15 @@ describe("command layer: routing and no-batch guards", () => {
 		expect(lastNotify(world).type).toBe("info");
 		expect(lastNotify(world).message).toContain("用法");
 		expect(lastNotify(world).message).toContain("--dry-run");
+	});
+
+	it("diagnostics go through lib/debug.ts with a [cmd] tag", async () => {
+		// Whether anything is written is lib/debug.ts's decision (see debug.test.ts);
+		// this only pins that the command layer uses it instead of its own writer.
+		const { cmd, ctx } = await setup();
+		await cmd.handler("", ctx);
+		expect(vi.mocked(debug)).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(debug)).toHaveBeenCalledWith('[cmd] dispatch args="" mode=tui activeBatch=null');
 	});
 
 	it("stop (no running batch) → 当前没有运行中的批次", async () => {
@@ -349,8 +364,14 @@ describe("command layer: argument validation (zero side effects)", () => {
 		["list.md --start 0", "--start 需要 ≥ 1 的整数"],
 		["list.md --start abc", "--start 需要 ≥ 1 的整数"],
 		["list.md --start -1", "--start 需要 ≥ 1 的整数"],
+		// Regression: parseInt used to turn these into 1 and start the batch there.
+		["list.md --start 1.5", "--start 需要 ≥ 1 的整数"],
+		["list.md --start +2", "--start 需要 ≥ 1 的整数"],
+		["list.md --start 1e1", "--start 需要 ≥ 1 的整数"],
 		["list.md --retries -1", "--retries 需要 ≥ 0 的整数"],
 		["list.md --retries abc", "--retries 需要 ≥ 0 的整数"],
+		["list.md --retries 2.9", "--retries 需要 ≥ 0 的整数"],
+		["list.md --retries 1e3", "--retries 需要 ≥ 0 的整数"],
 		["list.md --on-exhaust bang", "--on-exhaust 只支持 pause|skip|abort"],
 		["list.md extra.md", "多余参数"],
 		["nope.md", "清单文件不存在"],
@@ -373,13 +394,6 @@ describe("command layer: argument validation (zero side effects)", () => {
 		await cmd.handler("list.md --start 5", ctx);
 		expect(lastNotify(world).message).toBe("--start 5 超出任务总数（2）");
 		expect(world.sent).toHaveLength(0);
-	});
-
-	it("--start 1.5 is truncated to 1 by parseInt (pins current behavior: runs normally)", async () => {
-		const { world, cmd, ctx } = await setup();
-		await cmd.handler("list.md --start 1.5", ctx);
-		expect(world.sent).toHaveLength(2);
-		expect(readDone(world).tasks.map((t: any) => t.status)).toEqual(["ok", "ok"]);
 	});
 });
 

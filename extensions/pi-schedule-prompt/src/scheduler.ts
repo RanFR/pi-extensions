@@ -465,18 +465,18 @@ export class CronScheduler {
 	}
 
 	/**
-	 * The single terminal stats write of a fire: last run time, status, next run,
-	 * and — on success — the run counter. The counter is read at write time so
-	 * overlapping runs (a slow subagent, a deferred delivery) cannot lose increments.
+	 * The single terminal stats write of a fire: last run time, status, and — on
+	 * success — the run counter. The counter is read at write time so overlapping
+	 * runs (a slow subagent, a deferred delivery) cannot lose increments. The next
+	 * run is not stored: it is always read off the live schedule (`computeNextRun`),
+	 * so a stored copy would only ever go stale.
 	 */
 	private recordRun(job: CronJob, status: CronJobStatus): void {
 		const current = this.storage.getJob(job.id);
-		const nextRun = this.cronNextRun(job.id);
 		this.storage.updateJob(job.id, {
 			lastRun: new Date().toISOString(),
 			lastStatus: status,
 			...(status === "success" ? { runCount: (current?.runCount ?? job.runCount ?? 0) + 1 } : {}),
-			nextRun: nextRun?.toISOString(),
 		});
 	}
 
@@ -642,8 +642,9 @@ export class CronScheduler {
 		const normalized = fields.length === 5 ? `0 ${trimmed}` : trimmed;
 
 		try {
-			// Try parsing as cron expression
-			new Cron(normalized, () => {});
+			// Parsing is all it takes: no callback, so croner starts no timer. Passing one
+			// would schedule a job from inside the constructor that nothing ever stops.
+			new Cron(normalized);
 			return { valid: true, normalized };
 		} catch (error) {
 			return {

@@ -7,11 +7,15 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # The bundle ships to Windows 11, Linux and macOS, so the tests and the pack
+    # script have to run on all three: Windows-only bugs (backslash paths, a
+    # hard-coded /tmp) were invisible on an ubuntu-only matrix.
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         # 22 = engines.node floor (same as pi 1.7), 24 = previous LTS, 26 = current LTS
         node-version: [22, 24, 26]
     steps:
@@ -22,11 +26,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      # Verify the bundle through the npm copy of pi (no installed release in CI) and build the archives.
+      # Verify the bundle through the npm copy of pi (no installed release in CI)
+      # and build the archives. Windows runners have no `zip`: pack then writes the
+      # .tar.gz only, which Windows 11 can extract.
       - run: node scripts/pack.mjs --pi node_modules/@earendil-works/pi-coding-agent
+      # The archives do not depend on the OS or Node version that built them:
+      # keep one set, from the cell that has `zip`.
       - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22
         with:
-          name: pi-extensions-node-${{ matrix.node-version }}
+          name: pi-extensions
           path: |
             dist/*.tar.gz
             dist/*.zip

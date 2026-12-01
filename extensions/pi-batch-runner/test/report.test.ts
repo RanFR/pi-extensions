@@ -117,6 +117,18 @@ describe("widgetLines", () => {
 		expect(lines[3]).not.toContain("[f");
 	});
 
+	it("shows only the file name of a session path written on Windows", () => {
+		// Regression: the name used to be cut at "/" only, so a Windows session path
+		// appeared whole in the widget and in the report.
+		const state = makeState([record(1, "ok", { sessionFile: "C:\\Users\\me\\.pi\\agent\\sessions\\2026\\12\\01\\abc.jsonl" })]);
+		const row = widgetLines(state, 2_000)[1]!;
+		expect(row).toContain("[abc.jsonl]");
+		expect(row).not.toContain("C:\\");
+		const md = renderReportMarkdown(state, 2_000);
+		expect(md).toContain("| `abc.jsonl` |");
+		expect(md).not.toContain("C:\\");
+	});
+
 	it("truncates the error suffix to 40", () => {
 		const state = makeState([record(1, "failed", { error: "E".repeat(50) })]);
 		const line = widgetLines(state, 2_000)[1]!;

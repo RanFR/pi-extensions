@@ -20,12 +20,14 @@
 
 ```
 ├── package.json / package-lock.json   workspaces: extensions/*；devDependencies 精确锁定 pi 与工具链
-├── tsconfig.json                      全部扩展 + 测试的类型检查（allowImportingTsExtensions, verbatimModuleSyntax）
+├── tsconfig.json                      全部扩展、测试与脚本的类型检查（erasableSyntaxOnly, noUnusedLocals/Parameters, allowImportingTsExtensions）
 ├── tsconfig.strict-index.json         额外开启 noUncheckedIndexedAccess 的扩展（目前 pi-batch-runner）
 ├── biome.json / .prettierrc.json      lint（biome）与格式（prettier：tab、双引号、printWidth 150）
-├── vitest.config.ts                   test/**/*.test.ts
+├── knip.jsonc                         未使用的文件 / 依赖 / 导出（npm run knip）
+├── vitest.config.ts                   extensions/*/test/**/*.test.ts 与 test/**/*.test.ts
+├── test/                              仓库级测试：打包脚本、.gitignore、跨扩展的约定
 ├── extensions/<name>/                 一个扩展一个目录：index.ts（或 package.json 里声明的入口）、源码、README、LICENSE、test/
-├── scripts/
+├── scripts/                           带 // @ts-check 的 .mjs，由 npm run typecheck 一并检查
 │   ├── link.mjs                       开发期：把 extensions/* symlink 到 ~/.pi/agent/extensions/
 │   ├── verify-bundle.mjs              用 pi 真实的扩展加载器加载暂存产物，断言 0 错误 + 期望的工具 / 命令
 │   ├── pack.mjs                       暂存 → 拷贝运行时依赖 → 跨平台检查 → 导入检查 → verify → tar.gz / zip / sha256 / manifest
@@ -45,22 +47,25 @@
 npm install            # 安装 pi 类型/运行时、vitest、prettier、biome，以及各扩展声明的运行时依赖（croner、nanoid）
 npm run link           # symlink 7 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
 # 在 pi 会话里 /reload；改代码后即时生效，不需要复制
-npm run check          # format:check → lint → typecheck → test，推送前必须全绿
+npm run check          # format:check → lint → typecheck → knip → test，推送前必须全绿
 ```
 
 `npm run link -- --agent-dir <dir>` 可以指向一个临时的 agent 目录（例如测试不同 pi 版本时），`--dry-run` 只打印将要做的动作，`npm run unlink` 移除指向本仓库的 symlink。link 只动与本仓库同名的条目，其它扩展不受影响；同名的旧散文件（如 `todo.ts`）会被移走，因为它和 `todo/` 目录会注册同一个工具，pi 会拒绝加载其中一个。
 
 其它命令：
 
-| 命令                        | 作用                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `npm run typecheck`         | `tsc --noEmit`（全部）+ `tsc -p tsconfig.strict-index.json`                                 |
-| `npm test` / `npm run test` | vitest；`pi-schedule-prompt/test/integration.test.ts` 会用真实 pi 加载器 + 本地假模型跑一遍 |
-| `npm run format`            | prettier 写入                                                                               |
-| `npm run pack`              | 生成离线包（见下）                                                                          |
-| `npm run verify`            | 对 `npm run pack -- --keep-stage` 留下的 `dist/stage` 单独跑加载验证                        |
+| 命令                        | 作用                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`         | `tsc --noEmit`（全部）+ `tsc -p tsconfig.strict-index.json`                                                                                 |
+| `npm test` / `npm run test` | vitest；`pi-schedule-prompt/test/integration.test.ts` 会用真实 pi 加载器 + 本地假模型跑一遍，`test/pack.test.ts` 会在仓库副本上完整打一次包 |
+| `npm run knip`              | 未使用的文件、依赖、导出（配置在 `knip.jsonc`）                                                                                             |
+| `npm run format`            | prettier 写入                                                                                                                               |
+| `npm run pack`              | 生成离线包（见下）                                                                                                                          |
+| `npm run verify`            | 对 `npm run pack -- --keep-stage` 留下的 `dist/stage` 单独跑加载验证                                                                        |
 
 提交前钩子（prettier + biome 只检查暂存文件）：`git config core.hooksPath .githooks`，每个 clone 设置一次。
+
+CI（`.github/workflows/ci.yml`）在 Linux / Windows / macOS × Node 22 / 24 / 26 上各跑一遍 `npm run check` 和打包：包要交付三个系统，只在一个系统上测不到另一系统的路径分隔符、`/tmp` 这类问题。
 
 ## 打包与离线安装
 
@@ -72,8 +77,8 @@ npm run check && npm run pack
 
 `npm run pack` 在打包前做的事，任何一项失败都不会产出包：
 
-1. **暂存**：只拷贝 pi 会读取的文件（去掉 `test/`、工具配置、点文件），并写出精简的 `package.json`（名称、版本、描述、许可、运行时依赖、`pi.extensions`）。
-2. **运行时依赖**：按 `dependencies` 声明拷贝 npm 包（含传递依赖，去掉 `.d.ts`、source map、文档、测试）到扩展自己的 `node_modules/`；同一包出现两个版本则报错。
+1. **暂存**：只拷贝 pi 会读取的文件（去掉 `test/`、工具配置、点文件，以及扩展自身工具留在源码目录里的产物：`*.progress.json*`、`*.report.md`），并写出精简的 `package.json`（名称、版本、描述、许可、运行时依赖、`pi.extensions`）。
+2. **运行时依赖**：按 `dependencies` 声明拷贝 npm 包（含传递依赖，去掉 `.d.ts`、source map、文档、测试）到扩展自己的 `node_modules/`；同一包出现两个版本则报错；解析到的版本与声明不一致（例如嵌套的 `node_modules` 丢了，向上找到了别的版本）也报错。`manifest.json` 里每个扩展和整个包的文件数就是包里的实际文件数（`test/pack.test.ts` 守着这一点）。
 3. **跨平台检查**（目标是 Windows 11 x64，而打包机通常是 Linux）：依赖不得限定 `os` / `cpu`、不得含 `.node` / `.dll` / `.so` 等二进制；路径不得含 Windows 非法字符、保留设备名、结尾点或空格；不得有仅大小写不同的重名；不得有 symlink。
 4. **导入检查**：源码里的每个裸导入必须是 Node 内置模块、pi 提供的包（`@earendil-works/pi-ai` / `pi-agent-core` / `pi-coding-agent` / `pi-tui`、`typebox`）或能在扩展自己的 `node_modules/` 里找到——防止开发期靠 npm 提升的邻居依赖蒙混过关。
 5. **加载验证**：把暂存目录复制到系统临时目录下的一个 scratch agent 目录，用 pi 的 `DefaultResourceLoader` 加载：0 error、0 warning，每个扩展都被发现，注册的工具 / 命令与 `scripts/verify-bundle.mjs` 里的 `EXPECTED` 完全一致，且没有命令遮蔽 pi 内置命令。
@@ -85,15 +90,17 @@ npm run check && npm run pack
 2. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
 3. `npm run check`：类型错误和 `integration.test.ts` 会最先暴露 API 变化；按 pi 的 `CHANGELOG.md` 里 Breaking Changes 修。
 4. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。
-5. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`，在 `CHANGELOG.md` 记一行，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
+5. 核对 commit 扩展手抄的 pi 默认值：`commit/index.ts` 的 `conversationTurn()`（重试次数、退避、`httpIdleTimeoutMs`，对应 pi 的 `settings-defaults.ts` 与 `http-dispatcher.ts`）和 `commit/progress.ts` 的 `FRAMES` / `FRAME_MS`（对应 pi-tui 的 `loader.js`）。这些值 pi 没有导出，变了不会报类型错误。
+6. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`，在 `CHANGELOG.md` 记一行，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
 
 ## 新增扩展
 
 1. `extensions/<name>/index.ts`（默认导出 `function (pi: ExtensionAPI)`），或其它入口 + `package.json` 里 `"pi": { "extensions": ["./src/index.ts"] }`。
 2. `package.json`：`name`、`version`、`description`、`license`、`type: "module"`；用到的 pi 包写进 `peerDependencies`（范围 `*`），**不要**写进 `dependencies`（pi 会在加载时映射到自己的副本，带一份会造成重复模块并收到警告）；真正的运行时依赖用精确版本写进 `dependencies`：开发期 `npm install` 会把它们装到根 `node_modules/`（与其它依赖版本冲突时嵌套在扩展自己的 `node_modules/` 下，目前 nanoid 5 与 vite 带的 nanoid 3 就是这样），jiti 从扩展文件向上查找就能解析；打包时 `pack.mjs` 再把它们收回扩展目录。
 3. 在 `scripts/verify-bundle.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm run pack` 失败。
-4. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。
-5. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`），这样将来 pi 若改用 Node 原生类型剥离也能加载；不许硬编码按键，走 `KeybindingsManager`。
+4. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。
+5. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`；`tsc` 的 `erasableSyntaxOnly` 会拒绝），这样将来 pi 若改用 Node 原生类型剥离也能加载；按键不要自己比较转义序列——可配置的键位（上下、确认、取消、中断）走 `KeybindingsManager` 的 `tui.select.*` / `app.interrupt`，查看器类固定的单字母快捷键用 pi-tui 的 `matchesKey`。
+6. 导出给别的模块用的符号才加 `export`；只为测试导出、或者干脆没人用的，`npm run knip` 会报出来。
 
 ## 与 pi-config 的关系
 

@@ -53,8 +53,6 @@ export interface CronJob {
 	lastRun?: string;
 	/** Status of last execution */
 	lastStatus?: CronJobStatus;
-	/** Next scheduled run (computed) */
-	nextRun?: string;
 	/** Number of times executed */
 	runCount: number;
 	/** Optional description */

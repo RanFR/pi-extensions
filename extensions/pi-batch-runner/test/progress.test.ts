@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as progress from "../lib/progress.ts";
-import { isTerminalStatus, progressPathFor, reportPathFor, type BatchState, type TaskStatus } from "../lib/types.ts";
+import { baseName, isTerminalStatus, progressPathFor, reportPathFor, type BatchState, type TaskStatus } from "../lib/types.ts";
 
 let tmp: string;
 let listFile: string;
@@ -56,6 +56,15 @@ describe("path helpers and status predicates (lib/types.ts)", () => {
 	it("progressPathFor / reportPathFor", () => {
 		expect(progressPathFor("/a/b/list.md")).toBe("/a/b/list.md.progress.json");
 		expect(reportPathFor("/a/b/list.md")).toBe("/a/b/list.md.report.md");
+	});
+
+	it("baseName: the file name of a POSIX path, of a Windows path, and of a bare name", () => {
+		// Session paths come from the progress file, which may have been written on
+		// another OS, so both separators count whichever platform reads it.
+		expect(baseName("/home/me/.pi/agent/sessions/abc.jsonl")).toBe("abc.jsonl");
+		expect(baseName("C:\\Users\\me\\.pi\\agent\\sessions\\abc.jsonl")).toBe("abc.jsonl");
+		expect(baseName("abc.jsonl")).toBe("abc.jsonl");
+		expect(baseName("C:\\sessions\\")).toBe("");
 	});
 
 	it("isTerminalStatus truth table", () => {

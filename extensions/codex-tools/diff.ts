@@ -176,17 +176,18 @@ export function registerDiffCommand(pi: ExtensionAPI): void {
 				if (ctx.hasUI) ctx.ui.notify(`/diff — ${result.error}`, "error");
 				return;
 			}
-			let diff = result.diff;
+			const diff = result.diff;
 			if (diff.trim().length === 0) {
 				if (ctx.hasUI) ctx.ui.notify("No changes detected", "info");
 				return;
 			}
-			if (diff.length > MAX_DIFF_CHARS) {
-				diff = `${diff.slice(0, MAX_DIFF_CHARS)}\n... diff truncated at ${MAX_DIFF_CHARS} characters\n`;
-			}
 
 			if (ctx.mode === "tui") {
-				await showDiffViewer(diff, ctx);
+				// Only what the viewer has to render is capped: a giant diff stalls the TUI.
+				// Stdout and the patch file are for scripts and must stay complete and exact.
+				const viewable =
+					diff.length > MAX_DIFF_CHARS ? `${diff.slice(0, MAX_DIFF_CHARS)}\n... diff truncated at ${MAX_DIFF_CHARS} characters\n` : diff;
+				await showDiffViewer(viewable, ctx);
 				return;
 			}
 			if (ctx.mode === "print") {

@@ -45,7 +45,7 @@
 
 - 行级着色：`+` 绿、`-` 红、`@@` 强调色、`+++/---` 弱化
 - 无变更时提示 "No changes detected"；非 git 仓库报错
-- 单条 git 命令输出上限 8 MB，查看器上限 2 MB（超出截断）
+- 单条 git 命令输出上限 8 MB；TUI 查看器最多渲染 2 MB（超出截断并提示），print 模式的 stdout 输出与 `.patch` 文件始终完整
 
 **安全设计**：所有 git 调用带 `core.hooksPath=/dev/null`（不执行仓库 hooks），并加 `--no-textconv --no-ext-diff`（不运行仓库配置的外部 diff 驱动与 textconv；git 的 `filter.*` clean 过滤器不在禁用范围内）。
 
@@ -125,7 +125,7 @@ README.md     # 本文档
 npm install          # 安装 @earendil-works/pi-coding-agent 等开发依赖
 npm run link         # symlink 到 ~/.pi/agent/extensions/，改动后 /reload 生效
 npm run typecheck    # tsc --noEmit（仓库根 tsconfig，含 allowImportingTsExtensions）
-npm run check        # format:check → lint → typecheck → test
+npm run check        # format:check → lint → typecheck → knip → test
 npm run pack         # 离线分发包
 ```
 

@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
@@ -25,7 +26,10 @@ import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager
 import type { OverlayOptions } from "@earendil-works/pi-tui";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const REPO_ROOT = new URL("..", import.meta.url).pathname;
+// fileURLToPath, and not the pathname of a file URL: that is percent-encoded
+// (a checkout under a path with spaces or non-ASCII characters would not be
+// found) and starts with `/C:/` on Windows.
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const ENTRY = join(REPO_ROOT, "src", "index.ts");
 const PROVIDER = "schedule-test-openai";
 

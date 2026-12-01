@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Where to import @earendil-works/pi-coding-agent from when verifying a bundle.
  *
@@ -23,6 +24,7 @@ export function defaultAgentDir() {
 
 /**
  * Locate the pi package directory.
+ * @param {string | undefined} explicit A directory given with `--pi`, if any.
  * @returns {{ dir: string, version: string, source: "explicit" | "installed-release" | "node_modules", entry: string }}
  */
 export function locatePiPackage(explicit) {
@@ -51,6 +53,7 @@ export function locatePiPackage(explicit) {
 	return describe(dir, "node_modules");
 }
 
+/** @param {string} dir @param {"explicit" | "installed-release" | "node_modules"} source */
 function describe(dir, source) {
 	const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
 	const exported = manifest.exports?.["."];

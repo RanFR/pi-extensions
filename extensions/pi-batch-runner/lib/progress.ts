@@ -6,7 +6,7 @@
  *   every session replacement, so factory-scoped state is unreliable; see the
  *   module-level state notes in index.ts);
  * - When a batch finishes, the file is renamed to
- *   `<manifest>.progress.done.json` so the next launch does not offer a resume;
+ *   `<manifest>.progress.json.done` so the next launch does not offer a resume;
  * - Summary report: `<manifest>.report.md`.
  *
  * All writes are synchronous (task counts are small; full rewrites are fine).
@@ -43,7 +43,7 @@ export function saveProgress(state: BatchState): void {
 }
 
 /**
- * Finalizes a batch: renames progress → `.progress.done.json`.
+ * Finalizes a batch: renames progress → `.progress.json.done`.
  *
  * Idempotent: an existing target is removed first (on Windows renameSync throws
  * when the target exists, which would leave a stale progress file behind).
@@ -59,7 +59,7 @@ export function finishProgress(listFile: string): string | null {
 	return to;
 }
 
-/** Backs up a stale `.progress.done.json` (used when restarting from scratch). */
+/** Backs up a stale `.progress.json.done` (used when restarting from scratch). */
 export function backupDoneProgress(listFile: string): void {
 	const donePath = `${progressPathFor(listFile)}.done`;
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");

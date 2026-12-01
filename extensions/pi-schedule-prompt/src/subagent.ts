@@ -232,7 +232,7 @@ export async function runSubagentOnce(
 	try {
 		const agentDir = getAgentDir();
 
-		// v1.1.0: createAgentSession takes a ModelRuntime (model registry + auth +
+		// createAgentSession takes a ModelRuntime (model registry + auth +
 		// streaming) instead of a ModelRegistry. The extension context only exposes
 		// the parent's ModelRegistry (no runtime accessor), so build a runtime from
 		// the same agentDir — exactly what createAgentSession itself does when only

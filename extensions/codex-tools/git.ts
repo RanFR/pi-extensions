@@ -12,7 +12,7 @@
  */
 
 /** Outcome of a single {@link runGit} invocation. */
-export interface GitResult {
+interface GitResult {
 	/** Standard output of the git command. */
 	stdout: string;
 	/** Standard error of the git command. */
@@ -22,7 +22,7 @@ export interface GitResult {
 }
 
 /** Outcome of a process execution as reported by the injected {@link ExecFn}. */
-export interface ExecResult {
+interface ExecResult {
 	/** Standard output of the command. */
 	stdout: string;
 	/** Standard error of the command. */
@@ -61,7 +61,7 @@ const BASE_ARGS = ["-c", "core.hooksPath=/dev/null"];
  * @param args - Git arguments (subcommand and flags, without the binary name).
  * @returns Stdout, stderr, and exit code of the invocation.
  */
-export async function runGit(exec: ExecFn, cwd: string, args: string[]): Promise<GitResult> {
+async function runGit(exec: ExecFn, cwd: string, args: string[]): Promise<GitResult> {
 	const result = await exec("git", [...BASE_ARGS, ...args], {
 		cwd,
 		timeout: GIT_TIMEOUT_MS,

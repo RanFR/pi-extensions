@@ -11,7 +11,7 @@
 
 - diff 直接送给模型，不写入会话上下文；只用一次低推理（`reasoning: low`）调用
 - 参考仓库最近 15 条提交的语言、scope 与详细程度；`[说明]` 会作为附加指令交给模型
-- 已暂存内容原样提交；未暂存时自动暂存全部变更，疑似密钥的文件（`.env*`、`*.pem` / `*.key`、`id_rsa`、`.netrc` 等）永不提交
+- 已暂存内容原样提交；未暂存时自动暂存全部变更，疑似密钥的文件（`.env*`、`*.pem` / `*.key`、`id_rsa`、`.netrc`、`.git-credentials`、`.npmrc`、`secrets.*`、`service-account*.json` 等）永不提交，需要的话请手动提交
 - diff 超出预算时裁剪：省略锁文件、每文件最多 200 行、总量约 48k 字符
 - 底部状态栏实时显示当前阶段（等待模型 → 已接收 N 字符 → 执行 git commit）与耗时
 - 模型调用沿用 pi 会话轮次的超时与重试策略（settings 的 `retry.*` / `httpIdleTimeoutMs`），瞬时错误按退避自动重试并显示倒计时

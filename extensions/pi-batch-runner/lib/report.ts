@@ -5,7 +5,7 @@
  * output and intentionally stay in Chinese to match the rest of the UI.
  */
 
-import type { BatchState, TaskRecord } from "./types.ts";
+import { baseName, type BatchState, type TaskRecord } from "./types.ts";
 
 /** Formats milliseconds as 4m12s / 12s / 1h02m. */
 export function formatDuration(ms: number): string {
@@ -101,18 +101,13 @@ export function widgetLines(state: BatchState, now: number): string[] {
 			extra = ` ${t.attempts}次 · ${dur}`;
 		}
 		if (t.error) extra += ` · ${truncate(t.error, 40)}`;
-		const sessionName = t.sessionFile ? truncate(fileName(t.sessionFile), 18) : "";
+		const sessionName = t.sessionFile ? truncate(baseName(t.sessionFile), 18) : "";
 		const sessionPart = t.mode === "continue" ? "" : sessionName ? ` [${sessionName}]` : "";
 		lines.push(
 			`${STATUS_ICON[t.status]} ${String(t.index).padStart(2, " ")} [${MODE_LABEL[t.mode]}] ${truncate(t.title, max)}${sessionPart}${extra}`,
 		);
 	}
 	return lines;
-}
-
-function fileName(p: string): string {
-	const idx = p.lastIndexOf("/");
-	return idx === -1 ? p : p.slice(idx + 1);
 }
 
 /** Renders the full summary report as markdown. */
@@ -132,7 +127,7 @@ export function renderReportMarkdown(state: BatchState, endedAt: number): string
 	out.push("|---|------|------|------|------|------|----------|------|");
 	for (const t of state.tasks) {
 		const dur = t.startedAt && t.endedAt ? formatDuration(t.endedAt - t.startedAt) : "-";
-		const session = t.sessionFile ? `\`${fileName(t.sessionFile)}\`` : "";
+		const session = t.sessionFile ? `\`${baseName(t.sessionFile)}\`` : "";
 		const err = t.error ? truncate(t.error.replace(/\|/g, "\\|"), 80) : "";
 		out.push(
 			`| ${t.index} | ${MODE_LABEL[t.mode]} | ${truncate(t.title, 40)} | ${STATUS_LABEL[t.status]} | ${t.attempts} | ${dur} | ${session} | ${err} |`,

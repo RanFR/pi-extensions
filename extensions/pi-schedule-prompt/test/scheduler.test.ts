@@ -1,3 +1,4 @@
+import { Cron } from "croner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CronScheduler } from "../src/scheduler.ts";
 import type { CronJob } from "../src/types.ts";
@@ -859,6 +860,21 @@ describe("CronScheduler.validateSchedule", () => {
 		expect(r.ok).toBe(false);
 		if (!r.ok) expect(r.error).toContain("Invalid cron expression");
 	});
+
+	it("cron: validating leaves no scheduled job behind", () => {
+		// Regression: the check was `new Cron(expr, () => {})`. A callback makes croner start
+		// scheduling inside its constructor, so every accepted expression left a live timer
+		// that nothing ever stopped (it is not in `CronScheduler.jobs`, so stop() misses it).
+		// Parsing the pattern alone is enough to validate.
+		const schedule = vi.spyOn(Cron.prototype, "schedule");
+		try {
+			expect(CronScheduler.validateSchedule("cron", "*/5 * * * *")).toEqual({ ok: true, schedule: "0 */5 * * * *" });
+			expect(CronScheduler.validateSchedule("cron", "99 9 * * *").ok).toBe(false);
+			expect(schedule).not.toHaveBeenCalled();
+		} finally {
+			schedule.mockRestore();
+		}
+	});
 });
 
 describe("CronScheduler.describeSchedule", () => {
@@ -1048,6 +1064,24 @@ describe("CronScheduler — inline running state stays in memory", () => {
 
 		expect(scheduler.isRunning("job-1")).toBe(false);
 		expect(storage.getJob("job-1").lastStatus).toBe("error");
+	});
+
+	it("stores what happened, not when the next run is: that is read off the live schedule", async () => {
+		// Regression: every fire wrote a `nextRun` copy into the job store that nothing
+		// ever read back (the widget and the tool ask computeNextRun instead), so it
+		// only ever went stale.
+		const pi = makePi();
+		const job = exampleJob({ type: "cron", schedule: "*/5 * * * * *" });
+		const storage = makeStorage([job]);
+		const updateSpy = vi.spyOn(storage, "updateJob");
+		const scheduler = new CronScheduler(storage, pi, makeCtx());
+
+		await (scheduler as any).executeJob(job);
+
+		expect(updateSpy).toHaveBeenCalledTimes(1);
+		expect(updateSpy.mock.calls[0]![1]).toEqual({ lastRun: expect.any(String), lastStatus: "success", runCount: 1 });
+		expect(storage.getJob("job-1")).not.toHaveProperty("nextRun");
+		scheduler.stop();
 	});
 
 	it("subagent jobs still persist lastStatus=running (crash recovery)", async () => {

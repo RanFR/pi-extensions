@@ -6,12 +6,21 @@
 		"moduleResolution": "bundler",
 		"types": ["node"],
 		"strict": true,
+		// Dead locals and parameters fail `npm run typecheck`; unused exports are knip's job.
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
 		"noFallthroughCasesInSwitch": true,
 		"forceConsistentCasingInFileNames": true,
 		"skipLibCheck": true,
 		"noEmit": true,
+		// scripts/ are plain .mjs with a `// @ts-check` line each: checked here, with types read from their JSDoc.
+		"allowJs": true,
+		"checkJs": false,
 		"allowImportingTsExtensions": true,
+		// Repository convention (README "新增扩展"): only syntax Node can strip without a
+		// transform, so the extensions keep loading if pi switches to native type stripping.
+		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true
 	},
-	"include": ["extensions/**/*.ts"]
+	"include": ["extensions/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs"]
 }

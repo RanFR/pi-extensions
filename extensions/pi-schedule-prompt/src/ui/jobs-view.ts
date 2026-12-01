@@ -18,21 +18,37 @@ const SCHED_W = 16;
 const PROMPT_W = 30;
 
 export class JobsView implements Component {
+	private readonly storage: CronStorage;
+	private readonly scheduler: CronScheduler;
+	private readonly mySessionId: string | undefined;
+	private readonly runAdd: () => Promise<void>;
+	private readonly notify: (message: string) => void;
+	private readonly theme: Theme;
+	private readonly requestRender: () => void;
+	private readonly done: () => void;
 	private mine: CronJob[] = [];
 	private foreign: CronJob[] = [];
 	private selectedIndex = 0;
 	private confirm: ConfirmState | null = null;
 
 	constructor(
-		private storage: CronStorage,
-		private scheduler: CronScheduler,
-		private mySessionId: string | undefined,
-		private runAdd: () => Promise<void>,
-		private notify: (message: string) => void,
-		private theme: Theme,
-		private requestRender: () => void,
-		private done: () => void,
+		storage: CronStorage,
+		scheduler: CronScheduler,
+		mySessionId: string | undefined,
+		runAdd: () => Promise<void>,
+		notify: (message: string) => void,
+		theme: Theme,
+		requestRender: () => void,
+		done: () => void,
 	) {
+		this.storage = storage;
+		this.scheduler = scheduler;
+		this.mySessionId = mySessionId;
+		this.runAdd = runAdd;
+		this.notify = notify;
+		this.theme = theme;
+		this.requestRender = requestRender;
+		this.done = done;
 		this.refresh();
 	}
 

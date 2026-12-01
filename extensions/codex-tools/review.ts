@@ -73,21 +73,37 @@ function looksLikeSha(value: string): boolean {
 /**
  * Resolves what to review from the command arguments.
  *
- * Accepted forms: "" (interactive picker), "base [branch]", "commit <sha>",
- * a bare branch name, or a bare commit SHA.
+ * Accepted forms: "" (interactive picker), "base" (the detected default branch),
+ * "base <branch>", "commit <sha>", a bare branch name, or a bare commit SHA.
  *
  * @returns The resolved target, or undefined when the user cancels the picker.
- * @throws When the arguments do not match any accepted form.
+ * @throws When the arguments do not match any accepted form, or when `base` is asked
+ *   for without a branch and no default branch can be detected.
  */
 async function resolveTarget(pi: ExtensionAPI, args: string, ctx: ExtensionCommandContext): Promise<ReviewTarget | undefined> {
 	const trimmed = args.trim();
 	const parts = trimmed.split(/\s+/);
 
 	if (trimmed.length > 0) {
-		if (parts[0] === "base" && parts.length === 2 && parts[1]) return { kind: "base", branch: parts[1] };
-		if (parts[0] === "commit" && parts.length === 2 && parts[1]) return { kind: "commit", sha: parts[1] };
-		if (parts.length === 1 && looksLikeSha(parts[0]!)) return { kind: "commit", sha: parts[0] };
-		if (parts.length === 1) return { kind: "base", branch: parts[0] };
+		if (parts[0] === "base") {
+			if (parts.length === 2) return { kind: "base", branch: parts[1] };
+			if (parts.length === 1) {
+				// `/review base`: the same detection the picker uses (origin/HEAD, then
+				// main, then master). Falling through to the bare-branch form would review
+				// against a branch literally named "base".
+				const branch = await defaultBranch(pi.exec, ctx.cwd);
+				if (!branch) {
+					throw new Error("could not detect a default branch (origin/HEAD, main, master); name one with: /review base <branch>");
+				}
+				return { kind: "base", branch };
+			}
+		} else if (parts[0] === "commit") {
+			if (parts.length === 2) return { kind: "commit", sha: parts[1] };
+			throw new Error(`invalid /review arguments: ${trimmed} (expected "commit <sha>")`);
+		} else if (parts.length === 1) {
+			return looksLikeSha(parts[0]) ? { kind: "commit", sha: parts[0] } : { kind: "base", branch: parts[0] };
+		}
+		// Anything left is malformed: "base a b", or a branch name with a space in it.
 		throw new Error(`invalid /review arguments: ${trimmed} (expected "", "base [branch]", "commit <sha>", a branch name, or a commit SHA)`);
 	}
 

@@ -103,6 +103,15 @@ export function reportPathFor(listFile: string): string {
 	return `${listFile}.report.md`;
 }
 
+/**
+ * File name part of a path, for both separator styles. Session paths are read
+ * back from the progress file, which may have been written on another OS, so
+ * neither `path.basename` nor a split on "/" alone is enough.
+ */
+export function baseName(p: string): string {
+	return p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
+}
+
 /** True when the status is final ("ok", "failed", or "skipped"). */
 export function isTerminalStatus(status: TaskStatus): boolean {
 	return status === "ok" || status === "failed" || status === "skipped";
@@ -117,7 +126,7 @@ export function isTerminalStatus(status: TaskStatus): boolean {
 // ============================================================================
 
 /** UI operations used by the executor (subset of pi's extension UI). */
-export interface BatchUi {
+interface BatchUi {
 	/** Shows a selection dialog; resolves to undefined when dismissed. */
 	select(title: string, options: string[]): Promise<string | undefined>;
 	/** Shows a transient notification. */
@@ -179,7 +188,7 @@ export interface BatchContext {
  * The engine accepts both: a returned Promise serves as an extra completion
  * signal.
  */
-export type BatchSend = (content: string, options?: { expandPromptTemplates?: boolean }) => void | Promise<void>;
+type BatchSend = (content: string, options?: { expandPromptTemplates?: boolean }) => void | Promise<void>;
 
 /** One execution leg: an active session context plus its send function. */
 export interface BatchLeg {
@@ -225,19 +234,6 @@ export interface EngineDeps {
 	bell?: () => void;
 	/** Callback after the batch is finalized (index.ts clears activeBatch). */
 	onBatchEnd?: () => void;
-}
-
-// ============================================================================
-// Command configuration
-// ============================================================================
-
-/** /batch launch configuration (parsed command-line options plus defaults). */
-export interface RunConfig {
-	retries: number;
-	onExhaust: OnExhaust;
-	/** 1-based first task to run (--start). */
-	startAt: number;
-	dryRun: boolean;
 }
 
 export const DEFAULT_RETRIES = 3;

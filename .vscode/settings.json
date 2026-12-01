@@ -21,7 +21,7 @@
 	"js/ts.tsdk.path": "node_modules/typescript/lib",
 	"js/ts.preferences.quoteStyle": "double",
 	"js/ts.preferences.importModuleSpecifier": "relative",
-	"typescript.tsc.autoDetect": "off",
+	"js/ts.tsc.autoDetect": "off",
 	"[yaml]": {
 		"editor.defaultFormatter": "esbenp.prettier-vscode",
 		"editor.tabSize": 2

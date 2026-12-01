@@ -91,7 +91,7 @@ npm run format       # prettier (format:check only verifies)
 npm run lint         # biome
 npm run typecheck    # tsc (src + tests)
 npm test             # vitest — offline, no credentials
-npm run check        # format:check -> lint -> typecheck -> test
+npm run check        # format:check -> lint -> typecheck -> knip -> test
 npm run pack         # offline bundle -> dist/
 ```
 

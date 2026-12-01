@@ -31,10 +31,11 @@
  *    module holds no module-level state that spans sessions.
  */
 
-import * as fs from "node:fs";
+import { debug } from "./debug.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";
 import {
+	baseName,
 	PENDING_DRAIN_TIMEOUT_MS,
 	RETRY_DELAY_MS,
 	type BatchContext,
@@ -89,27 +90,11 @@ function msgOf(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
 
-/** Diagnostic log: appends to /tmp/pi-batch-debug.log when PI_BATCH_DEBUG=1. */
-function debug(msg: string): void {
-	if (!process.env.PI_BATCH_DEBUG) return;
-	try {
-		fs.appendFileSync("/tmp/pi-batch-debug.log", `${new Date().toISOString()} ${msg}\n`);
-	} catch {
-		// ignore
-	}
-}
-
 /** Flattens whitespace and truncates an error message, with a fallback label. */
 function shortError(text: string | undefined, max = 120): string {
 	const flat = (text ?? "").replace(/\s+/g, " ").trim();
 	if (!flat) return "未知错误";
 	return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
-}
-
-/** Returns the base name of a path. */
-function fileName(p: string): string {
-	const idx = p.lastIndexOf("/");
-	return idx === -1 ? p : p.slice(idx + 1);
 }
 
 /** Fills in default dependencies (now/sleep/bell/sendFailTimeoutMs). */
@@ -187,7 +172,7 @@ async function startWithSwitch(
 		switchError = e;
 	}
 	// Fallback: run in a fresh session.
-	leg.ctx.ui.notify(`无法恢复会话 ${fileName(sessionFile)}：${shortError(msgOf(switchError))}，改为新会话执行`, "warning");
+	leg.ctx.ui.notify(`无法恢复会话 ${baseName(sessionFile)}：${shortError(msgOf(switchError))}，改为新会话执行`, "warning");
 	await startWithFresh(d, leg, state, index, stop);
 }
 
@@ -552,7 +537,7 @@ export function lastAssistantMessage(ctx: BatchContext): { stopReason?: string; 
 // ============================================================================
 
 /** Finalizes a batch: notify + widget + report.md + progress rename + state cleanup. Idempotent. */
-export async function finalizeBatch(
+async function finalizeBatch(
 	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
 	leg: BatchLeg,
 	state: BatchState,

@@ -264,11 +264,10 @@ interface FrameRenderer {
  * width. Returning stale wider lines trips the TUI width guard and crashes
  * the process.
  *
- * @param requestRender - Repaint trigger passed to the TUI (cache-bust hook).
  * @param renderContent - Renderer producing the full frame for a given width.
  * @returns A memoized {@link FrameRenderer}.
  */
-function createFrameRenderer(_requestRender: () => void, renderContent: (width: number) => string[]): FrameRenderer {
+function createFrameRenderer(renderContent: (width: number) => string[]): FrameRenderer {
 	let cachedLines: string[] | undefined;
 	let cachedWidth = -1;
 	return {
@@ -523,7 +522,7 @@ function askSingleChoice(
 			}
 		}
 
-		const frame = createFrameRenderer(tui.requestRender.bind(tui), (width) => {
+		const frame = createFrameRenderer((width) => {
 			const lines: string[] = [];
 			const add = (text: string) => lines.push(truncateToWidth(text, width));
 
@@ -697,7 +696,7 @@ function askMultiChoice(
 			}
 		}
 
-		const frame = createFrameRenderer(tui.requestRender.bind(tui), (width) => {
+		const frame = createFrameRenderer((width) => {
 			const lines: string[] = [];
 			const add = (text: string) => lines.push(truncateToWidth(text, width));
 

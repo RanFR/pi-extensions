@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * Load a staged bundle the way the offline machine will: through pi's real extension loader.
  *
@@ -72,7 +73,9 @@ const PI_BUILT_IN_COMMANDS = [
 ];
 
 const args = process.argv.slice(2);
+/** @type {string[]} */
 const positional = [];
+/** @type {{ keep: boolean, pi?: string }} */
 const options = { keep: false, pi: undefined };
 for (let i = 0; i < args.length; i++) {
 	const arg = args[i];
@@ -92,12 +95,17 @@ if (positional.length > 1 || (args.includes("--pi") && !options.pi)) {
 }
 const bundleDir = positional[0] ?? join(repoRoot, "dist", "stage");
 
+/** @type {string[]} */
 const failures = [];
+/** @param {unknown} condition @param {string} message */
 const check = (condition, message) => {
 	if (!condition) failures.push(message);
 };
+/** @param {string[]} actual @param {string[]} expected */
 const sameSet = (actual, expected) => [...actual].sort().join(" ") === [...expected].sort().join(" ");
+/** @param {string[]} values */
 const quote = (values) => `[${[...values].sort().join(", ")}]`;
+/** @param {string} path */
 const realpath = (path) => {
 	try {
 		return realpathSync(path);
@@ -161,7 +169,10 @@ try {
 		check(typeof entry === "string", `${name}: package.json has no pi.extensions entry`);
 		if (typeof entry !== "string") continue;
 		const suffix = `/${name}/${entry.replace(/^\.\//, "")}`;
-		const extension = loaded.extensions.find((candidate) => realpath(candidate.resolvedPath).endsWith(suffix));
+		const extension = loaded.extensions.find(
+			(/** @type {{ resolvedPath?: unknown }} */ candidate) =>
+				typeof candidate.resolvedPath === "string" && realpath(candidate.resolvedPath).endsWith(suffix),
+		);
 		check(extension, `${name}: not discovered (expected an entry ending in ${suffix})`);
 		if (!extension) continue;
 		const tools = [...extension.tools.keys()];

@@ -888,6 +888,22 @@ describe("executor: fallbacks and internal-error safety net", () => {
 		expect(state.tasks[1]!.status).toBe("ok");
 	});
 
+	it("the fallback notice names only the session file, also for a path written on Windows", async () => {
+		const { harness: h, state } = makeHarness({ outcomes: ["ok"], switchFails: true });
+		addTasks(state, [
+			["new", "已完成"],
+			["continue", "断点任务"],
+		]);
+		state.tasks[0]!.status = "ok";
+		state.tasks[0]!.sessionFile = "C:\\Users\\me\\.pi\\agent\\sessions\\2026\\12\\01\\prev-session.jsonl";
+
+		await run(h, state, { kind: "switch", sessionFile: state.tasks[0]!.sessionFile, index: 1 });
+
+		const notice = h.notifies.find((n) => n.message.includes("无法恢复会话"));
+		expect(notice?.message).toContain("无法恢复会话 prev-session.jsonl：");
+		expect(notice?.message).not.toContain("C:\\");
+	});
+
 	it("fresh start + cancelled newSession → terminates the batch and finalizes", async () => {
 		const { harness: h, state } = makeHarness({ outcomes: ["ok"], newSessionCancelled: true });
 		addTasks(state, [

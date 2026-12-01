@@ -22,6 +22,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { debug } from "./lib/debug.ts";
 import { startBatch, createStopHandle, type StartPoint, type StopHandle } from "./lib/executor.ts";
 import { ManifestParseError, parseManifest, tokenizeArgs } from "./lib/parser.ts";
 import * as progress from "./lib/progress.ts";
@@ -68,19 +69,9 @@ interface ActiveBatch {
 	listFile: string;
 }
 
-/** Diagnostic log: appends to /tmp/pi-batch-debug.log when PI_BATCH_DEBUG=1. */
-function debugCmd(msg: string): void {
-	if (!process.env.PI_BATCH_DEBUG) return;
-	try {
-		fs.appendFileSync("/tmp/pi-batch-debug.log", `${new Date().toISOString()} [cmd] ${msg}\n`);
-	} catch {
-		// ignore
-	}
-}
-
 /**
  * Fresh context type received by session-switch callbacks
- * (ReplacedSessionContext). Neither the 1.4.0 nor the 1.5.2 package root
+ * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2 nor 1.7.0 package root
  * exports the type name, so it is derived structurally from newSession's
  * withSession callback signature.
  */
@@ -145,6 +136,14 @@ function adaptEntry(entry: SessionEntry): ReturnType<BatchContext["sessionManage
 	return { type: entry.type };
 }
 
+/**
+ * The whole number `value` names, or undefined when it is anything but a run of
+ * digits. `parseInt` accepted `1.5` as 1 and started the batch at the wrong task.
+ */
+function wholeNumber(value: string): number | undefined {
+	return /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
 export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// agent_settled event bridge: re-register the handler on the current runner
 	// at every factory execution (the old Extension object is discarded along
@@ -165,7 +164,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	pi.registerCommand("batch", {
 		description: "批处理：顺序执行清单中的提示词任务（/batch <清单.md> [选项] | stop | status）",
 		getArgumentCompletions: (prefix) => {
-			// Note: pi 1.5.2's getArgumentCompletions(prefix) still provides no
+			// Note: pi 1.7.0's getArgumentCompletions(prefix) still provides no
 			// session context, so the listing can only use process.cwd() (in the
 			// rare case where the session cwd differs from the extension process
 			// cwd, completions may not match — an upstream API limitation).
@@ -206,7 +205,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// ------------------------------------------------------------------
 
 	async function dispatch(rawArgs: string, ctx: ExtensionCommandContext): Promise<void> {
-		debugCmd(`dispatch args=${JSON.stringify(rawArgs)} mode=${ctx.mode} activeBatch=${activeBatch ? "yes" : "null"}`);
+		debug(`[cmd] dispatch args=${JSON.stringify(rawArgs)} mode=${ctx.mode} activeBatch=${activeBatch ? "yes" : "null"}`);
 		// tokenizeArgs also strips pi's `@` file-mention prefix: the editor inserts
 		// completions as `@path`, and the core hands command args over verbatim
 		// (nothing expands `@` on the command path), so `/batch @list.md` must
@@ -234,7 +233,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// ------------------------------------------------------------------
 
 	async function stopBatch(ctx: ExtensionCommandContext, immediately: boolean): Promise<void> {
-		debugCmd(`stop requested immediately=${immediately} activeBatch=${activeBatch ? activeBatch.listFile : "null"}`);
+		debug(`[cmd] stop requested immediately=${immediately} activeBatch=${activeBatch ? activeBatch.listFile : "null"}`);
 		if (!activeBatch) {
 			ctx.ui.notify("当前没有运行中的批次", "info");
 			return;
@@ -242,7 +241,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		if (immediately) {
 			activeBatch.stop.stopFlag = "now";
 			ctx.ui.notify("正在中止当前任务并停止批次…", "warning");
-			debugCmd("stopFlag=now");
+			debug("[cmd] stopFlag=now");
 			try {
 				ctx.abort();
 			} catch (e) {
@@ -250,7 +249,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			}
 		} else {
 			activeBatch.stop.stopFlag = "gentle";
-			debugCmd("stopFlag=gentle");
+			debug("[cmd] stopFlag=gentle");
 			ctx.ui.notify("将在当前任务自然结束后停止批次（不再推进后续任务）…", "info");
 		}
 	}
@@ -338,16 +337,16 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 					return;
 				}
 				if (tok === "--start") {
-					const n = Number.parseInt(value, 10);
-					if (!Number.isInteger(n) || n < 1) {
+					const n = wholeNumber(value);
+					if (n === undefined || n < 1) {
 						ctx.ui.notify(`--start 需要 ≥ 1 的整数，收到：${value}`, "error");
 						return;
 					}
 					config.startAt = n;
 					startExplicit = true;
 				} else if (tok === "--retries") {
-					const n = Number.parseInt(value, 10);
-					if (!Number.isInteger(n) || n < 0) {
+					const n = wholeNumber(value);
+					if (n === undefined) {
 						ctx.ui.notify(`--retries 需要 ≥ 0 的整数，收到：${value}`, "error");
 						return;
 					}
@@ -441,10 +440,6 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 					if (startExplicit) overrides.push("--start 已忽略（续跑起点由断点决定，从头重新开始时可用）");
 					if (overrides.length > 0) ctx.ui.notify(`断点续跑：${overrides.join("；")}`, "info");
 					const resumed = resumePlan(saved, firstOpen.index - 1);
-					if (!resumed) {
-						ctx.ui.notify("断点信息不完整，已取消。可重新执行 /batch 并选择「从头重新开始」", "error");
-						return;
-					}
 					if (resumed.notify) ctx.ui.notify(resumed.notify, "warning");
 					state = {
 						...saved,
@@ -516,8 +511,12 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		await startBatch(deps, leg, state, startPoint, stop);
 	}
 
-	/** Plans the resume start point: returns a startPoint plus an optional notice; null when no plan is possible. */
-	function resumePlan(saved: BatchState, openIndex: number): { startPoint: StartPoint; notify?: string } | null {
+	/**
+	 * Plans the resume start point. Every open task has a plan: the breakpoint task
+	 * itself (mode "new" or first task), its predecessor's session when that file
+	 * still exists, or a fresh session with a notice when it does not.
+	 */
+	function resumePlan(saved: BatchState, openIndex: number): { startPoint: StartPoint; notify?: string } {
 		const record = saved.tasks[openIndex]!;
 		if (record.mode === "new") {
 			return { startPoint: { kind: "direct", index: openIndex } };

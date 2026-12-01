@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * Link the extensions of this repository into a pi agent directory for development.
  *
@@ -20,14 +21,11 @@
  * The agent directory defaults to PI_CODING_AGENT_DIR or ~/.pi/agent, the same rule pi uses.
  */
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+import { defaultAgentDir, repoRoot } from "./lib/pi-package.mjs";
 
 const args = process.argv.slice(2);
-const options = { agentDir: process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent"), dryRun: false, unlink: false };
+const options = { agentDir: defaultAgentDir(), dryRun: false, unlink: false };
 for (let i = 0; i < args.length; i++) {
 	const arg = args[i];
 	if (arg === "--agent-dir") options.agentDir = args[++i];
@@ -60,7 +58,9 @@ if (extensions.length === 0) {
 	process.exit(1);
 }
 
+/** @type {string[]} */
 const actions = [];
+/** @param {string} label @param {() => void} action */
 const run = (label, action) => {
 	actions.push(label);
 	if (!options.dryRun) action();
@@ -80,6 +80,7 @@ if (options.unlink) {
 	run(`mkdir   ${extensionsDir}`, () => mkdirSync(extensionsDir, { recursive: true }));
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const backupDir = join(agentDir, "extensions-backup", stamp);
+	/** @param {string} path */
 	const backup = (path) => {
 		const target = join(backupDir, path.slice(extensionsDir.length + 1).replaceAll("/", "__"));
 		run(`backup  ${path} -> ${target}`, () => {
@@ -87,7 +88,7 @@ if (options.unlink) {
 			try {
 				renameSync(path, target);
 			} catch (error) {
-				if (error.code !== "EXDEV") throw error;
+				if (/** @type {NodeJS.ErrnoException} */ (error).code !== "EXDEV") throw error;
 				// Different filesystem: copy, then remove the original.
 				mkdirSync(dirname(target), { recursive: true });
 				cpSync(path, target, { recursive: true });
@@ -125,7 +126,7 @@ if (!options.dryRun && !options.unlink) {
 	console.log("Restart pi or run /reload to load the linked extensions.");
 }
 
-/** realpath of a symlink target, or "" when it cannot be read. */
+/** realpath of a symlink target, or "" when it cannot be read. @param {string} link */
 function resolveTarget(link) {
 	try {
 		return realpathSync(link);

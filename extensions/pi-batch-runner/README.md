@@ -163,32 +163,33 @@ pi 编辑器输入 `@` 会触发文件补全，而补全结果以 `@路径` 原�
 ```bash
 npm install        # 安装 devDependencies（含 @earendil-works/pi-coding-agent）与各扩展的运行时依赖
 npm run link       # symlink 到 ~/.pi/agent/extensions/，在 pi 里 /reload 生效
-npm run check      # 推送前一键检查：format:check → lint → typecheck → test（任一失败即停止）
+npm run check      # 推送前一键检查：format:check → lint → typecheck → knip → test（任一失败即停止）
 npm run typecheck  # tsc --noEmit（本扩展额外开启 noUncheckedIndexedAccess）
 npm test           # vitest（parser / executor / progress / report / command 单测，不依赖真实 pi 进程与模型）
 npm run format     # Prettier（format:check 仅校验）
 npm run pack       # 打包全部扩展的离线分发包到 dist/
 ```
 
-运行时零外部依赖（仅 Node 内置模块）；`@earendil-works/pi-coding-agent` 仅作为 devDependency 供类型检查。`lib/` 下的模块不依赖 pi 的类型（单元测试用手写 fake 驱动引擎），pi 的真实类型只在入口 `index.ts` 做结构化适配。
+运行时零外部依赖（仅 Node 内置模块）；`@earendil-works/pi-coding-agent` 以 `peerDependencies`（范围 `*`）声明，类型来自仓库根的 devDependency。`lib/` 下的模块不依赖 pi 的类型（单元测试用手写 fake 驱动引擎），pi 的真实类型只在入口 `index.ts` 做结构化适配。
 
 ### 目录结构
 
 ```
 index.ts            扩展入口：命令注册、参数处理、类型适配、事件桥、stop/status 子命令
 lib/types.ts        类型与常量（BatchTask / BatchState / 引擎窄接口 / 可注入依赖）
+lib/debug.ts        诊断日志（PI_BATCH_DEBUG）
 lib/parser.ts       清单解析 + 参数 tokenize
 lib/executor.ts     执行引擎（重试、会话边界闭包链、断点起点、汇总收尾）
 lib/progress.ts     progress / report 文件读写与 done 改名
 lib/report.ts       状态栏 / widget / report.md 渲染
-test/               单元测试与 fixtures
+test/               单元测试（清单解析、执行引擎、进度与报告文件、命令层）
 examples/           示例清单
 package.json        npm workspace 清单；pi.extensions 声明入口
 ```
 
 ### 诊断
 
-设 `PI_BATCH_DEBUG=1` 启动 pi，引擎与命令层会向 `/tmp/pi-batch-debug.log` 追加日志。
+设 `PI_BATCH_DEBUG=1` 启动 pi，引擎与命令层会向系统临时目录下的 `pi-batch-debug.log` 追加日志（`os.tmpdir()`：Linux / macOS 的 `/tmp`，Windows 的 `%TEMP%`）。
 
 ## 许可证
 

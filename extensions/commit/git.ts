@@ -102,18 +102,27 @@ export async function stageAll(exec: ExecFn, root: string, skip: readonly string
 	if (skip.length > 0) await must(exec, root, ["reset", "--quiet", "--", ...skip]);
 }
 
-/** Files that must never be staged or committed by a command: a leaked one stays in history. */
-const SECRET_FILE = /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.netrc|\.htpasswd|credentials\.(?:json|ya?ml|toml|ini|db|sqlite|txt))$/;
+/**
+ * Files that must never be staged or committed by a command: a leaked one stays in
+ * history. `.npmrc` and `.pypirc` may hold nothing but settings, but they are where
+ * registry tokens go, so they are left to a commit made by hand.
+ */
+const SECRET_FILE =
+	/^(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.netrc|\.htpasswd|\.git-credentials|\.npmrc|\.pypirc|\.envrc|credentials\.(?:json|ya?ml|toml|ini|db|sqlite|txt)|secrets?\.(?:json|ya?ml|toml|ini|env|txt|properties)|(?:.*[._-])?service[-_]account(?:[._-][\w-]+)?\.json)$/;
 const SECRET_EXTENSION = /\.(?:pem|key|p12|pfx|jks|keystore)$/;
 /** dotenv files (.env, .env.local, prod.env), except the ones that only list variable names */
 const ENV_FILE = /(?:^|\.)env(\..*)?$/;
 const ENV_TEMPLATE = /^(?:.*\.)?env\.(?:example|sample|template|dist)$/;
+/** `env.ts`, `env.test.js`: source about the environment, not a dotenv file. */
+const CODE_EXTENSION = /\.[cm]?[jt]sx?$/;
 
 /** True for a path whose file name marks it as a secret. */
 export function isSecretPath(path: string): boolean {
 	const name = path.split("/").pop() ?? path;
 	if (ENV_TEMPLATE.test(name)) return false;
-	return SECRET_FILE.test(name) || SECRET_EXTENSION.test(name) || (name !== "env" && ENV_FILE.test(name));
+	if (SECRET_FILE.test(name) || SECRET_EXTENSION.test(name)) return true;
+	// `.env.production` and `prod.env` are dotenv files; `env.ts` is a module.
+	return name !== "env" && ENV_FILE.test(name) && !CODE_EXTENSION.test(name);
 }
 
 /** The staged diff and its stat. */
@@ -143,9 +152,16 @@ export async function commit(exec: ExecFn, root: string, message: string): Promi
 		maxBuffer: COMMIT_MAX_BUFFER,
 	});
 	if (result.code !== 0) {
-		const output = [result.stdout, result.stderr].join("\n").trim();
-		const killed = result.killed ? `\n[git commit was terminated after ${COMMIT_TIMEOUT_MS / 60_000} minutes]` : "";
-		return { ok: false, output: `${output}${killed}` };
+		// stdout and stderr as git printed them, empty parts left out, then the note.
+		const output = [result.stdout, result.stderr]
+			.map((part) => part.trim())
+			.filter(Boolean)
+			.join("\n");
+		if (result.killed) {
+			const note = `[git commit was terminated after ${COMMIT_TIMEOUT_MS / 60_000} minutes]`;
+			return { ok: false, output: output ? `${output}\n${note}` : note };
+		}
+		return { ok: false, output };
 	}
 	return {
 		ok: true,

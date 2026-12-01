@@ -1,0 +1,13 @@
+{
+	// Dead files, dependencies and exports fail `npm run check`. Entry points are the
+	// extension factories (the `pi.extensions` field of each package.json), the build
+	// scripts, the configuration, and every test.
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"ignoreDependencies": [
+		// The one copy of pi that `npm install` provides for every extension (they declare
+		// it as a peer dependency with a `*` range), the package verify-bundle.mjs and
+		// `npm run pack` load by path, and what CI passes with `--pi`. No source file of the
+		// root workspace imports it, which is all knip can see.
+		"@earendil-works/pi-coding-agent",
+	],
+}
