@@ -346,10 +346,15 @@ function installInstructions(manifest) {
 	const rows = manifest.extensions.map(
 		(extension) => `| ${extension.folder} | ${extension.name}@${extension.version} | ${extension.description} |`,
 	);
-	const folders = manifest.extensions.map((extension) => `    ${extension.folder}`).join("\n");
+	const verifiedWith =
+		{
+			"--pi": "--pi 指定的 pi 包",
+			"the installed pi release": "本机已安装的 pi release",
+			"the npm package in node_modules": "node_modules 里的 npm 包",
+		}[manifest.pi.verifiedWith] ?? manifest.pi.verifiedWith;
 	return `# pi-extensions ${version} 离线安装
 
-本包由 \`npm run pack\` 生成，已在 pi **${manifest.pi.version}** 上通过真实加载器验证（${manifest.pi.verifiedWith}），共 ${manifest.files} 个文件。目标机需要同一版本的 pi 和 Node.js ${manifest.node ?? ">=22.19"}。
+本包由 \`npm run pack\` 生成，已在 pi **${manifest.pi.version}** 上通过真实加载器验证（${verifiedWith}），共 ${manifest.files} 个文件。目标机需要同一版本的 pi 和 Node.js ${manifest.node ?? ">=22.19"}。
 
 ## 内容
 
@@ -397,12 +402,6 @@ mkdir -p "$ext" && tar -xzf pi-extensions-${version}.tar.gz -C "$ext"
 - **\`Tool "x" conflicts with ...\`**：旧布局未清理，重复注册；按第 2 步删除旧项后重启。
 - **每次启动都提示安装某个 package 失败**：\`~/.pi/agent/settings.json\` 的 \`packages\` 里还有 \`git:\` / \`npm:\` 来源，离线机无法安装；删掉该字段，改用本包的目录。
 - 不要在离线机运行 \`pi update\` / \`pi install\`；更新方式是用新版本的本包覆盖解压。
-
-## 目录
-
-\`\`\`
-${folders}
-\`\`\`
 `;
 }
 
