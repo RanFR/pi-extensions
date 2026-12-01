@@ -10,15 +10,15 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type OverlayHandle, Text } from "@earendil-works/pi-tui";
-import { CronScheduler } from "./scheduler.js";
-import { loadSettings, type ScheduleSettings, saveSettings } from "./settings.js";
-import { CronStorage } from "./storage.js";
-import { isSubagentSession } from "./subagent.js";
-import { createCronTool } from "./tool.js";
-import type { ScheduledPromptDetails } from "./types.js";
-import { runAddFlow } from "./ui/add-flow.js";
-import { CronWidget } from "./ui/cron-widget.js";
-import { JobsView } from "./ui/jobs-view.js";
+import { CronScheduler } from "./scheduler.ts";
+import { loadSettings, type ScheduleSettings, saveSettings } from "./settings.ts";
+import { CronStorage } from "./storage.ts";
+import { isSubagentSession } from "./subagent.ts";
+import { createCronTool } from "./tool.ts";
+import type { ScheduledPromptDetails } from "./types.ts";
+import { runAddFlow } from "./ui/add-flow.ts";
+import { CronWidget } from "./ui/cron-widget.ts";
+import { JobsView } from "./ui/jobs-view.ts";
 
 export default function (pi: ExtensionAPI) {
 	let storage: CronStorage;

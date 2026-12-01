@@ -51,7 +51,7 @@ async function until(predicate: () => boolean | Promise<boolean>, message: strin
 	throw new Error(`Timed out waiting for: ${message}`);
 }
 
-describe.sequential("pi host integration", () => {
+describe("pi host integration", () => {
 	let root: string;
 	let cwd: string;
 	let agentDir: string;

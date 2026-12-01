@@ -7,10 +7,10 @@
 
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { nanoid } from "nanoid";
-import { CronScheduler } from "../scheduler.js";
-import type { ScheduleSettings } from "../settings.js";
-import type { CronStorage } from "../storage.js";
-import type { CronJob, CronJobType } from "../types.js";
+import { CronScheduler } from "../scheduler.ts";
+import type { ScheduleSettings } from "../settings.ts";
+import type { CronStorage } from "../storage.ts";
+import type { CronJob, CronJobType } from "../types.ts";
 
 /** The job types the Type dialog offers, each with the hint for its schedule field. */
 const JOB_TYPES: ReadonlyArray<{ type: CronJobType; label: string; hint: string }> = [

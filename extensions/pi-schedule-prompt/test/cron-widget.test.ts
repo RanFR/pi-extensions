@@ -1,9 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import type { CronScheduler } from "../src/scheduler.js";
-import type { CronStorage } from "../src/storage.js";
-import type { CronJob } from "../src/types.js";
-import { CronWidget } from "../src/ui/cron-widget.js";
+import type { CronScheduler } from "../src/scheduler.ts";
+import type { CronStorage } from "../src/storage.ts";
+import type { CronJob } from "../src/types.ts";
+import { CronWidget } from "../src/ui/cron-widget.ts";
 
 function makeStorage(jobs: CronJob[]): CronStorage {
 	return {

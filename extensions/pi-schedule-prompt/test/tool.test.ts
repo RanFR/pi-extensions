@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createCronTool } from "../src/tool.js";
-import type { CronJob } from "../src/types.js";
+import { createCronTool } from "../src/tool.ts";
+import type { CronJob } from "../src/types.ts";
 
 // Minimal in-memory CronStorage stand-in: implements just the surface the tool calls.
 function makeStorage(seedJobs: CronJob[] = []) {

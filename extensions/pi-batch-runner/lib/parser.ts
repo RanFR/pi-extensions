@@ -192,6 +192,7 @@ export function tokenizeArgs(raw: string): string[] {
 	// without it, `\S+` would swallow `@"my` and split the quoted path.
 	const re = /@?"([^"]*)"|(\S+)/g;
 	let m: RegExpExecArray | null;
+	// biome-ignore lint/suspicious/noAssignInExpressions: the standard exec() loop; no `continue` inside, so the advance cannot be skipped
 	while ((m = re.exec(raw)) !== null) {
 		if (m[1] !== undefined) {
 			// Quoted token: verbatim (a `@` inside quotes is part of the path).

@@ -34,12 +34,13 @@ export interface BatchTask {
 
 /** Thrown when manifest parsing fails. */
 export class ManifestParseError extends Error {
-	constructor(
-		message: string,
-		public readonly line?: number,
-	) {
+	/** 1-based line the error refers to, when known. */
+	readonly line?: number;
+
+	constructor(message: string, line?: number) {
 		super(message);
 		this.name = "ManifestParseError";
+		this.line = line;
 	}
 }
 
@@ -178,9 +179,7 @@ export interface BatchContext {
  * The engine accepts both: a returned Promise serves as an extra completion
  * signal.
  */
-export interface BatchSend {
-	(content: string, options?: { expandPromptTemplates?: boolean }): void | Promise<void>;
-}
+export type BatchSend = (content: string, options?: { expandPromptTemplates?: boolean }) => void | Promise<void>;
 
 /** One execution leg: an active session context plus its send function. */
 export interface BatchLeg {

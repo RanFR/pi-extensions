@@ -8,10 +8,10 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text, type TUI } from "@earendil-works/pi-tui";
-import { CronScheduler, formatISOShort, humanizeCron } from "../scheduler.js";
-import type { CronStorage } from "../storage.js";
-import type { CronJob } from "../types.js";
-import { jobStatusIcon, truncate } from "./status.js";
+import { CronScheduler, formatISOShort, humanizeCron } from "../scheduler.ts";
+import type { CronStorage } from "../storage.ts";
+import type { CronJob } from "../types.ts";
+import { jobStatusIcon, truncate } from "./status.ts";
 
 const WIDGET_ID = "schedule-prompts";
 

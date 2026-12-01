@@ -6,10 +6,10 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey } from "@earendil-works/pi-tui";
-import { CronScheduler } from "../scheduler.js";
-import type { CronStorage } from "../storage.js";
-import type { CronJob } from "../types.js";
-import { jobStatusIcon, truncate } from "./status.js";
+import { CronScheduler } from "../scheduler.ts";
+import type { CronStorage } from "../storage.ts";
+import type { CronJob } from "../types.ts";
+import { jobStatusIcon, truncate } from "./status.ts";
 
 type ConfirmState = { kind: "remove"; id: string; name: string } | { kind: "cleanup"; count: number };
 

@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CronScheduler } from "../src/scheduler.js";
-import type { CronJob } from "../src/types.js";
+import { CronScheduler } from "../src/scheduler.ts";
+import type { CronJob } from "../src/types.ts";
 
 // Mock the subagent runner: scheduler tests don't actually want to spin up an
 // in-memory AgentSession, just verify the scheduler's wiring around it.
-vi.mock("../src/subagent.js", () => ({
+vi.mock("../src/subagent.ts", () => ({
 	runSubagentOnce: vi.fn(),
 }));
 
-import { runSubagentOnce } from "../src/subagent.js";
+import { runSubagentOnce } from "../src/subagent.ts";
 
 const mockRunSubagentOnce = vi.mocked(runSubagentOnce);
 

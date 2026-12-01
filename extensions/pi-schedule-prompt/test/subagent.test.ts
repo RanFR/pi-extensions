@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentSession, CreateAgentSessionResult } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { describeAvailableModels, getLastAssistantText, isOwnExtension, isSubagentSession, resolveModel, runSubagentOnce } from "../src/subagent.js";
+import { describeAvailableModels, getLastAssistantText, isOwnExtension, isSubagentSession, resolveModel, runSubagentOnce } from "../src/subagent.ts";
 
 // Mock the pi-coding-agent module for runSubagentOnce tests
 // Must be at file scope — vitest hoists vi.mock to the top automatically.

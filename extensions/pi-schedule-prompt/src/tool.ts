@@ -1,10 +1,10 @@
 import type { AgentToolResult, ExtensionToolContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { nanoid } from "nanoid";
-import { CronScheduler } from "./scheduler.js";
-import type { JobScope } from "./settings.js";
-import type { CronStorage } from "./storage.js";
-import { type CronJob, type CronJobType, type CronToolDetails, CronToolParams } from "./types.js";
+import { CronScheduler } from "./scheduler.ts";
+import type { JobScope } from "./settings.ts";
+import type { CronStorage } from "./storage.ts";
+import { type CronJob, type CronJobType, type CronToolDetails, CronToolParams } from "./types.ts";
 
 /** Human-readable one-liner describing a job's subagent configuration, as
  *  used by the `add` confirmation and the `list` output. */

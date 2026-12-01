@@ -1,9 +1,9 @@
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Cron } from "croner";
-import type { CronStorage } from "./storage.js";
-import { runSubagentOnce, type SubagentResult } from "./subagent.js";
-import type { CronChangeEvent, CronJob, CronJobStatus, CronJobType, ScheduledPromptDetails } from "./types.js";
+import type { CronStorage } from "./storage.ts";
+import { runSubagentOnce, type SubagentResult } from "./subagent.ts";
+import type { CronChangeEvent, CronJob, CronJobStatus, CronJobType, ScheduledPromptDetails } from "./types.ts";
 
 /** Result of `CronScheduler.validateSchedule`. On success, `schedule` is the
  *  resolved form to persist (ISO for `once`, original for `cron`/`interval`). */

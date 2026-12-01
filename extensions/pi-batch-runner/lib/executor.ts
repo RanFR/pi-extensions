@@ -404,7 +404,7 @@ async function runTask(
 async function attemptOnce(
 	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
 	leg: BatchLeg,
-	state: BatchState,
+	_state: BatchState,
 	record: TaskRecord,
 	onTick: () => void,
 ): Promise<AttemptResult> {

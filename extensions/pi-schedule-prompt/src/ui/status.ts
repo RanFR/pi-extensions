@@ -3,7 +3,7 @@
  */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { CronJob } from "../types.js";
+import type { CronJob } from "../types.ts";
 
 /** Cut `text` down to `max` characters, ending with "..." when something was cut. */
 export function truncate(text: string, max: number): string {

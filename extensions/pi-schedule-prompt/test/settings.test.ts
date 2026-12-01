@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadSettings, saveSettings } from "../src/settings.js";
+import { loadSettings, saveSettings } from "../src/settings.ts";
 
 // loadSettings reads from <agentDir>/<file> + <cwd>/.pi/<file>; we only set
 // the project-local file in these tests, which is enough to exercise sanitize.

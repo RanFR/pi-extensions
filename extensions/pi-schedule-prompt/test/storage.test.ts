@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, u
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CronStorage } from "../src/storage.js";
-import type { CronJob } from "../src/types.js";
+import { CronStorage } from "../src/storage.ts";
+import type { CronJob } from "../src/types.ts";
 
 let tempDirs: string[] = [];
 
