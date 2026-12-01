@@ -45,34 +45,21 @@
 
 ### 安装
 
+本扩展随 [pi-extensions](https://github.com/RanFR/pi-extensions) 离线包一起分发：在有网的开发机上 `npm run pack`，把 `dist/pi-extensions-<版本>.tar.gz` 解压到 pi 的扩展目录即可，pi 自动发现 `extensions/` 下含 `index.ts` 的子目录，无需 npm、网络或 `settings.json` 配置：
+
 ```bash
-# 方式零（离线分发，无网环境）：解压打包产物到扩展目录即可，
-# pi 自动发现 extensions/ 下含 index.ts 的子目录，无需 node_modules 与 settings.json 配置
+# Linux / macOS / Windows 11（Windows 自带 tar；也可解压同名 .zip）
 mkdir -p ~/.pi/agent/extensions
-tar -xzf pi-batch-runner-<版本>.tar.gz -C ~/.pi/agent/extensions
-# Windows：tar -xzf pi-batch-runner-<版本>.tar.gz -C "%USERPROFILE%\.pi\agent\extensions"
-
-# 方式一：pi 包管理器安装（推荐，需网络）
-pi install git:github.com/RanFR/pi-batch-runner
-
-# 方式二：symlink 本仓库到扩展目录
-ln -s /path/to/pi-batch-runner ~/.pi/agent/extensions/batch-runner
-
-# 方式三：开发期临时加载，不写入设置，不必放入扩展目录
-pi -e /path/to/pi-batch-runner
+tar -xzf pi-extensions-<版本>.tar.gz -C ~/.pi/agent/extensions
 ```
 
-离线机器的产物由 `npm run pack` 在有网机器上生成（`dist/pi-batch-runner-<版本>.tar.gz`，附 sha256），仅含 8 个文件：入口 `index.ts`、`lib/` 5 个源文件、`README.md`、清单示例。运行时零外部依赖，包内不带任何 npm 包。
-
-方式一为个人安装（写入 `~/.pi/agent/settings.json`），加 `--local` 可改为项目级安装（写入 `.pi/settings.json`）。常用管理命令：
+开发机上则用 symlink，改动后 `/reload` 即生效：
 
 ```bash
-pi list                                                   # 查看已安装包
-pi update --extensions                                    # 更新到最新版本
-pi remove git:github.com/RanFR/pi-batch-runner            # 卸载
+cd pi-extensions && npm install && npm run link
 ```
 
-重启 pi 后，`/batch` 命令即可使用。
+运行时零外部依赖（仅 Node 内置模块），包内不带任何 npm 包。重启 pi 后，`/batch` 命令即可使用。
 
 ### 编写第一个清单
 
@@ -80,13 +67,16 @@ pi remove git:github.com/RanFR/pi-batch-runner            # 卸载
 
 ```markdown
 # 2025-06-20 数据平台批次
+
 首个 --- 之前的内容整段忽略，可写批次说明。
 
 ---
+
 [new] 重构数据导入模块
 把 src/import/ 下的解析器重构为流式实现，保持现有测试通过。
 
 ---
+
 [continue] 补充导入模块边界测试
 基于上一个任务的重构结果，补充错误路径的单元测试。
 ```
@@ -113,12 +103,12 @@ pi remove git:github.com/RanFR/pi-batch-runner            # 卸载
 
 ### 选项
 
-| 选项 | 说明 | 默认值 |
-|---|---|---|
-| `--dry-run` | 仅解析清单并预览任务列表，不执行 | 关闭 |
-| `--start <N>` | 从第 N 条任务开始（1-based），之前的任务标记为跳过 | `1` |
-| `--retries <N>` | 单条任务失败后的自动重试次数 | `3` |
-| `--on-exhaust <mode>` | 重试耗尽后的行为，取值见下表 | `pause` |
+| 选项                  | 说明                                               | 默认值  |
+| --------------------- | -------------------------------------------------- | ------- |
+| `--dry-run`           | 仅解析清单并预览任务列表，不执行                   | 关闭    |
+| `--start <N>`         | 从第 N 条任务开始（1-based），之前的任务标记为跳过 | `1`     |
+| `--retries <N>`       | 单条任务失败后的自动重试次数                       | `3`     |
+| `--on-exhaust <mode>` | 重试耗尽后的行为，取值见下表                       | `pause` |
 
 `--on-exhaust` 三种取值：
 
@@ -156,26 +146,28 @@ pi 编辑器输入 `@` 会触发文件补全，而补全结果以 `@路径` 原�
 
 ## 运行中干预
 
-| 操作 | 效果 |
-|---|---|
-| `Esc` | 中止当前任务，弹出重试 / 跳过 / 终止选择框 |
-| `/batch stop` | 温和停止：当前任务自然结束后不再推进 |
-| `/batch stop --now` | 立即中止当前任务并终止整批 |
-| `/batch status` | 查看当前 / 最近批次的进度与各任务状态 |
-| `/reload` | **禁止**：扩展模块被重新求值，运行中批次的事件桥断裂，此后每个任务都会被看门狗误判为失败。任务运行中 pi 会直接拒绝 `/reload`（报错等待运行结束），但**任务间空闲窗口**执行 `/reload` 仍会破坏批次。请先 `/batch stop` 再 `/reload` |
-| `/new` / `/resume` / `/fork` | 不建议：引擎持有的会话上下文失效，批次会以内部错误结束（汇总报告仍会生成） |
-| 直接输入新消息 | 会被 pi 排队在当前 run 之后执行，批处理相应推迟——**不建议**；需要干预用上表操作 |
+| 操作                         | 效果                                                                                                                                                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Esc`                        | 中止当前任务，弹出重试 / 跳过 / 终止选择框                                                                                                                                                                                         |
+| `/batch stop`                | 温和停止：当前任务自然结束后不再推进                                                                                                                                                                                               |
+| `/batch stop --now`          | 立即中止当前任务并终止整批                                                                                                                                                                                                         |
+| `/batch status`              | 查看当前 / 最近批次的进度与各任务状态                                                                                                                                                                                              |
+| `/reload`                    | **禁止**：扩展模块被重新求值，运行中批次的事件桥断裂，此后每个任务都会被看门狗误判为失败。任务运行中 pi 会直接拒绝 `/reload`（报错等待运行结束），但**任务间空闲窗口**执行 `/reload` 仍会破坏批次。请先 `/batch stop` 再 `/reload` |
+| `/new` / `/resume` / `/fork` | 不建议：引擎持有的会话上下文失效，批次会以内部错误结束（汇总报告仍会生成）                                                                                                                                                         |
+| 直接输入新消息               | 会被 pi 排队在当前 run 之后执行，批处理相应推迟——**不建议**；需要干预用上表操作                                                                                                                                                    |
 
 ## 开发
 
+在本扩展所在的 pi-extensions 仓库根目录执行（命令对所有扩展生效）：
+
 ```bash
-npm install        # 安装 devDependencies
+npm install        # 安装 devDependencies（含 @earendil-works/pi-coding-agent）与各扩展的运行时依赖
+npm run link       # symlink 到 ~/.pi/agent/extensions/，在 pi 里 /reload 生效
 npm run check      # 推送前一键检查：format:check → lint → typecheck → test（任一失败即停止）
-npm run typecheck  # tsc --noEmit
+npm run typecheck  # tsc --noEmit（本扩展额外开启 noUncheckedIndexedAccess）
 npm test           # vitest（parser / executor / progress / report / command 单测，不依赖真实 pi 进程与模型）
-npm run lint       # ESLint
 npm run format     # Prettier（format:check 仅校验）
-npm run pack       # 打包离线分发包到 dist/
+npm run pack       # 打包全部扩展的离线分发包到 dist/
 ```
 
 运行时零外部依赖（仅 Node 内置模块）；`@earendil-works/pi-coding-agent` 仅作为 devDependency 供类型检查。`lib/` 下的模块不依赖 pi 的类型（单元测试用手写 fake 驱动引擎），pi 的真实类型只在入口 `index.ts` 做结构化适配。
@@ -191,7 +183,7 @@ lib/progress.ts     progress / report 文件读写与 done 改名
 lib/report.ts       状态栏 / widget / report.md 渲染
 test/               单元测试与 fixtures
 examples/           示例清单
-scripts/pack.sh     离线分发包打包脚本（含 install.sh / install.ps1 生成）
+package.json        npm workspace 清单；pi.extensions 声明入口
 ```
 
 ### 诊断

@@ -4,12 +4,12 @@
 
 改编自 [OpenAI Codex](https://github.com/openai/codex)（codex-rs Rust 实现）；来源、许可与改动说明见文末[「来源与许可」](#来源与许可)。
 
-| 命令 | 功能 | codex 源文件（路径相对 codex 仓库） |
-|---|---|---|
-| `/init` | 分析仓库并生成 AGENTS.md 贡献者指南 | `codex-rs/tui/assets/prompt_for_init_command.md` |
-| `/diff` | 查看工作区完整 diff（含 untracked） | `codex-rs/tui/src/get_git_diff.rs` |
+| 命令      | 功能                                | codex 源文件（路径相对 codex 仓库）                                                     |
+| --------- | ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `/init`   | 分析仓库并生成 AGENTS.md 贡献者指南 | `codex-rs/tui/assets/prompt_for_init_command.md`                                        |
+| `/diff`   | 查看工作区完整 diff（含 untracked） | `codex-rs/tui/src/get_git_diff.rs`                                                      |
 | `/review` | 结构化代码审查（P0–P3 发现 + 结论） | `codex-rs/prompts/src/review_request.rs`、`codex-rs/prompts/templates/review/rubric.md` |
-| `/recap` | 会话速览摘要（不动上下文） | `codex-rs/context-fragments/src/recap_prompt.rs`、`codex-rs/tui/src/app/recap.rs` |
+| `/recap`  | 会话速览摘要（不动上下文）          | `codex-rs/context-fragments/src/recap_prompt.rs`、`codex-rs/tui/src/app/recap.rs`       |
 
 ---
 
@@ -35,13 +35,13 @@
 
 **查看器按键**（TUI 模式）：
 
-| 按键 | 作用 |
-|---|---|
-| `j/k` 或 `↑/↓` | 逐行滚动 |
-| `PgUp/PgDn` 或空格 | 翻页 |
-| `g` / `Home` | 跳到顶部 |
-| `Shift+G` / `End` | 跳到底部 |
-| `q` / `Esc` / `Enter` | 关闭 |
+| 按键                  | 作用     |
+| --------------------- | -------- |
+| `j/k` 或 `↑/↓`        | 逐行滚动 |
+| `PgUp/PgDn` 或空格    | 翻页     |
+| `g` / `Home`          | 跳到顶部 |
+| `Shift+G` / `End`     | 跳到底部 |
+| `q` / `Esc` / `Enter` | 关闭     |
 
 - 行级着色：`+` 绿、`-` 红、`@@` 强调色、`+++/---` 弱化
 - 无变更时提示 "No changes detected"；非 git 仓库报错
@@ -63,10 +63,12 @@
 ```
 
 **工作方式**：
+
 1. 扩展解析目标并做 git 预计算：基准分支模式先算 `git merge-base`（SHA 直接嵌入 prompt）；提交模式先取提交标题
 2. 构造审查 prompt（目标指令 + rubric）发送到当前会话，agent 用自己的工具实际读 diff、查上下文后输出报告
 
 **报告格式**：
+
 - 每条发现：`### [P0–P3] 标题` + 文件：行范围 + 置信度 + 一段解释
 - 优先级：P0 阻塞必须修 · P1 紧急下周期 · P2 常规 · P3 低优先
 - 结尾 `## Verdict`：整体 "patch is correct / incorrect" + 1–3 句理由；不生成修复代码
@@ -84,6 +86,7 @@
 **与 `/compact` 的区别**：`/compact` 用摘要**替换**会话上下文（释放 token）；`/recap` 完全不触碰上下文，纯粹给你一份"离开后回来接着干"的速览。
 
 **行为细节**：
+
 - 取当前分支最近约 32 KB 的可见对话（用户/助手消息 + 工具调用单行摘要），截头保尾
 - 用当前会话模型、低推理力度单独调用，不影响主对话
 - 摘要区分 proposed / queued / implemented / tested / published / installed 状态，并保留未验证事项（如"修复未部署"）
@@ -101,25 +104,29 @@
 
 ## 维护
 
+源码在 [pi-extensions](https://github.com/RanFR/pi-extensions) 仓库的 `extensions/codex-tools/`，随全部扩展一起检查与打包：
+
 ```
-~/.pi/agent/extensions/codex-tools/
-├── index.ts      # 入口：注册 4 个命令
-├── git.ts        # 共享 git 辅助（diff 计算、merge-base、分支检测）
-├── init.ts       # /init
-├── diff.ts       # /diff（含全屏查看器组件）
-├── review.ts     # /review（目标解析 + rubric 构造）
-├── recap.ts      # /recap（对话提取 + 旁路模型调用 + 浮层展示）
-├── LICENSE       # 本目录适用的 Apache-2.0 协议全文
-├── NOTICE        # 来源署名
-└── README.md     # 本文档
+index.ts      # 入口：注册 4 个命令
+git.ts        # 共享 git 辅助（diff 计算、merge-base、分支检测）
+init.ts       # /init
+diff.ts       # /diff（含全屏查看器组件）
+review.ts     # /review（目标解析 + rubric 构造）
+recap.ts      # /recap（对话提取 + 旁路模型调用 + 浮层展示）
+package.json  # npm workspace 清单；pi.extensions 声明入口
+LICENSE       # 本目录适用的 Apache-2.0 协议全文
+NOTICE        # 来源署名
+README.md     # 本文档
 ```
 
-扩展由 pi 通过 jiti 加载，无需编译。若改动后想做严格类型检查，需让 `@earendil-works/*` 可解析（例如把 `~/.pi/agent/install/releases/<版本>/node_modules` 链接为同级 `node_modules`），然后：
+扩展由 pi 通过 jiti 加载，无需编译。在仓库根目录执行：
 
 ```bash
-tsc --strict --noEmit --allowImportingTsExtensions \
-  --module nodenext --moduleResolution nodenext --target es2022 \
-  --skipLibCheck ~/.pi/agent/extensions/codex-tools/*.ts
+npm install          # 安装 @earendil-works/pi-coding-agent 等开发依赖
+npm run link         # symlink 到 ~/.pi/agent/extensions/，改动后 /reload 生效
+npm run typecheck    # tsc --noEmit（仓库根 tsconfig，含 allowImportingTsExtensions）
+npm run check        # format:check → lint → typecheck → test
+npm run pack         # 离线分发包
 ```
 
 ## 来源与许可

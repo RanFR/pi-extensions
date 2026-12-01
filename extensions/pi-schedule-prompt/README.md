@@ -17,19 +17,19 @@ You:  Remind me to check the deployment logs in 10 minutes
 
 ## Install
 
-```bash
-pi install git:github.com/RanFR/pi-schedule-prompt     # append @<tag> to pin a release
-```
-
-To run from a checkout instead:
+Shipped as part of the [pi-extensions](https://github.com/RanFR/pi-extensions) offline bundle. On a machine with network access, `npm run pack` builds `dist/pi-extensions-<version>.tar.gz` (and `.zip`); extract it into the extensions directory and restart pi — no npm, network or settings change needed, and the runtime dependencies (`croner`, `nanoid`) travel inside the folder:
 
 ```bash
-git clone https://github.com/RanFR/pi-schedule-prompt
-cd pi-schedule-prompt && npm install
-pi -e ./src/index.ts
+# Linux / macOS / Windows 11 (Windows ships tar; the .zip works too)
+mkdir -p ~/.pi/agent/extensions
+tar -xzf pi-extensions-<version>.tar.gz -C ~/.pi/agent/extensions
 ```
 
-For air-gapped machines, `npm run pack` builds a self-contained archive (`build/offline/*.zip`) to extract into `~/.pi/agent/extensions/`.
+On the development machine, symlink instead so `/reload` picks up edits:
+
+```bash
+cd pi-extensions && npm install && npm run link
+```
 
 ## Usage
 
@@ -47,28 +47,28 @@ Or use `/schedule-prompt`: **Jobs** (add, toggle, rescope, remove, clean up) and
 
 ### Tool parameters (`schedule_prompt`)
 
-| Param | Required | Description |
-|-------|----------|-------------|
-| `action` | yes | `add` \| `remove` \| `list` \| `enable` \| `disable` \| `update` \| `cleanup` |
-| `schedule` | on `add` | Cron expression, ISO timestamp, relative time (`+10s`, `+5m`) or interval (`5m`) |
-| `prompt` | on `add` | Prompt to execute when the job fires |
-| `jobId` | on remove / enable / disable / update | Target job |
-| `type` | no | `cron` (default) \| `once` \| `interval` |
-| `name`, `description` | no | Job name (auto-generated if omitted) and free-form note |
-| `model` | no | Run the prompt in a separate agent session with this model (`haiku`, `sonnet`, `provider/model-id`) instead of the current chat |
-| `notify` | no | Subagent jobs only: wake the parent agent when the run finishes (default `false`) |
-| `extensions`, `skills` | no | Subagent jobs only: `true` or a list of names to load into the subagent (default none) |
+| Param                  | Required                              | Description                                                                                                                     |
+| ---------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `action`               | yes                                   | `add` \| `remove` \| `list` \| `enable` \| `disable` \| `update` \| `cleanup`                                                   |
+| `schedule`             | on `add`                              | Cron expression, ISO timestamp, relative time (`+10s`, `+5m`) or interval (`5m`)                                                |
+| `prompt`               | on `add`                              | Prompt to execute when the job fires                                                                                            |
+| `jobId`                | on remove / enable / disable / update | Target job                                                                                                                      |
+| `type`                 | no                                    | `cron` (default) \| `once` \| `interval`                                                                                        |
+| `name`, `description`  | no                                    | Job name (auto-generated if omitted) and free-form note                                                                         |
+| `model`                | no                                    | Run the prompt in a separate agent session with this model (`haiku`, `sonnet`, `provider/model-id`) instead of the current chat |
+| `notify`               | no                                    | Subagent jobs only: wake the parent agent when the run finishes (default `false`)                                               |
+| `extensions`, `skills` | no                                    | Subagent jobs only: `true` or a list of names to load into the subagent (default none)                                          |
 
 `update` changes only the fields it is given; the job's `type` stays as it is.
 
 ### Schedule formats
 
-| Format | Example | Type |
-|--------|---------|------|
-| Relative time | `+30s`, `+5m`, `+1h`, `+2d` | `once` |
-| ISO timestamp | `2026-02-13T15:30:00Z` (at least 5 s in the future) | `once` |
-| Interval | `5m`, `1h`, `1d` | `interval` |
-| Cron (6 fields, with seconds) | `0 */5 * * * *`, `0 0 9 * * 1-5` | `cron` |
+| Format                        | Example                                             | Type       |
+| ----------------------------- | --------------------------------------------------- | ---------- |
+| Relative time                 | `+30s`, `+5m`, `+1h`, `+2d`                         | `once`     |
+| ISO timestamp                 | `2026-02-13T15:30:00Z` (at least 5 s in the future) | `once`     |
+| Interval                      | `5m`, `1h`, `1d`                                    | `interval` |
+| Cron (6 fields, with seconds) | `0 */5 * * * *`, `0 0 9 * * 1-5`                    | `cron`     |
 
 5-field cron expressions are accepted and normalised automatically.
 
@@ -82,18 +82,21 @@ Or use `/schedule-prompt`: **Jobs** (add, toggle, rescope, remove, clean up) and
 
 ## Development
 
+Run from the root of the pi-extensions repository (the commands cover every extension):
+
 ```bash
 npm install
+npm run link         # symlink into ~/.pi/agent/extensions/, then /reload in pi
 npm run format       # prettier (format:check only verifies)
 npm run lint         # biome
 npm run typecheck    # tsc (src + tests)
 npm test             # vitest — offline, no credentials
-npm run build        # tsc -> dist/ (not required; pi loads src/ directly)
 npm run check        # format:check -> lint -> typecheck -> test
+npm run pack         # offline bundle -> dist/
 ```
 
-`test/integration.test.ts` loads the extension through pi's real extension loader against a local fake model, so a pi update that breaks an assumption fails `npm test` first.
+`test/integration.test.ts` loads the extension through pi's real extension loader against a local fake model, so a pi update that breaks an assumption fails `npm test` first. `npm run pack` repeats that load for the staged bundle.
 
 ## About this fork
 
-Independent fork of [tintinweb/pi-schedule-prompt](https://github.com/tintinweb/pi-schedule-prompt) (branched at v0.4.1), maintained by [RanFR](https://github.com/RanFR), targeting pi 1.7.0. It does not track upstream; issues go to [RanFR/pi-schedule-prompt/issues](https://github.com/RanFR/pi-schedule-prompt/issues). MIT license — see [LICENSE](LICENSE).
+Independent fork of [tintinweb/pi-schedule-prompt](https://github.com/tintinweb/pi-schedule-prompt) (branched at v0.4.1), maintained by [RanFR](https://github.com/RanFR) inside the [pi-extensions](https://github.com/RanFR/pi-extensions) monorepo, targeting pi 1.7.0. It does not track upstream. MIT license — see [LICENSE](LICENSE).
