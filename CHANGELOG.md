@@ -4,6 +4,41 @@
 
 ## [未发布]
 
+## [1.2.0] - 2026-12-02
+
+1.1.0 之后的行为修复；打包与仓库的改动见下文"打包与仓库"。扩展目录的 `package.json` 版本随本次打包递增（均为 patch）：
+
+| 扩展               | 1.1.0 | 1.2.0 |
+| ------------------ | ----- | ----- |
+| codex-tools        | 0.1.1 | 0.1.2 |
+| pi-batch-runner    | 1.2.1 | 1.2.2 |
+| pi-schedule-prompt | 0.7.1 | 0.7.2 |
+
+commit 保持 0.1.1，ask-user-question、shell-timeout、todo 保持 0.1.0。验证环境不变：pi 1.7.0（已安装 release）、Node.js ≥ 22.19.0。
+
+行为修复：
+
+- codex-tools
+    - `/diff` 现在包含文件名含非 ASCII 字符（如中文）的未跟踪文件：此前 git 把这类文件名输出为带引号的八进制转义串，原样当作路径传回去后 diff 失败，而失败被静默吞掉。单个未跟踪文件的 diff 失败现在会点名报告（TUI 用通知，print 模式写 stderr），补丁文本本身保持精确。
+    - `/diff` 在 json / rpc 模式写入的补丁文件改为放在仅为它创建的私有临时目录里（目录 0700、文件 0600），并删除上一次的文件：它包含工作区的全部内容，未跟踪的密钥文件也不例外。
+    - `/review base <branch>` 找不到合并基时报错返回，而不是把一段含糊的提示交给模型。
+- pi-schedule-prompt
+    - 子代理任务的模型调用失败（4xx、5xx 重试耗尽、被中止）现在记为 `error` 并显示 `subagent_error` 标记；此前被记为成功，显示"(subagent produced no text output)"——pi 不靠 `prompt()` 拒绝来表达失败，失败只记录在会话分支上。
+    - 距今超过约 24.8 天的一次性任务此前在启动时立即触发并被消耗（Node 把超过 2^31−1 ms 的定时器截成 1 ms）；现在分段等待，到期触发一次。间隔任务的周期上限为 24 天，超出时校验报错并建议改用 cron。
+    - 会话结束或重载时的自动清理只删除**已触发过的一次性任务**；被禁用的任务（暂停的循环任务、推迟的一次性任务）保留，直到手动删除或运行 `cleanup`。
+- pi-batch-runner：汇总报告的表格对任务标题里的 `|` 转义（此前只有错误列转义）。
+
+打包与仓库：
+
+- 离线包新增根目录的 `LICENSE`：此前包内没有针对本仓库自身代码的许可文本，`THIRD_PARTY_LICENSES.md` 里的链接是悬空的。
+- `verify-bundle.mjs` 按路径段匹配扩展入口：此前只用正斜杠，Windows 上 7 个扩展会全部被判为"未发现"。
+- nanoid 5.1.11 → 5.1.16（GHSA-28wg-ghj8-5hjv，同主版本）。
+- 新增 `.gitattributes`（`* text=auto eol=lf`）：Windows 上按默认 `core.autocrlf=true` 的克隆不再把全部文件变成 CRLF，`format:check` 与钩子在那里才能用。
+- pre-commit 钩子：暂存文件与工作区内容不一致时拒绝提交并说明原因。它检查的是工作区，只有两者一致时检查的才是要提交的内容——此前既能放过未格式化的提交，也会错拦合格的提交。
+- `noExplicitAny` 对源码设为 error、对测试关闭；删掉 `noEmptyInterface` 与 `noControlCharactersInRegex` 两条例外；`vitest.config.ts` 纳入 `tsc`；`@earendil-works/pi-agent-core` 由 pi-schedule-prompt 的 peer 依赖改为 devDependency（只有测试的类型导入在用）；CI 的 action 升到 v7（Node 24 运行时）并加 `permissions: contents: read` 与 `concurrency`；`.gitignore` 补 `.pi/schedule-prompts.json.tmp`。
+- 删除死代码：调度器里永远观察不到的 `runningIds` / `isRunning()`、重复的 `"fire"` 事件、`isTerminalStatus`、`attemptOnce` 的未用参数、`pack.mjs` 里不可达的三个文件名分支、pi-batch-runner 重复的铃声实现。
+- 测试：`jobs-view.test.ts` 的共享夹具改为工厂函数（此前乱序执行会互相污染）；新增 `.gitattributes`、pre-commit 钩子、`isExtensionEntry` 的测试，以及 `/diff` 的真实 git 用例和子代理失败的集成用例。
+
 ## [1.1.0] - 2026-12-02
 
 1.0.0 之后的行为修复；打包脚本的修正见下文"打包与仓库"。扩展目录的 `package.json` 版本随本次打包递增（均为 patch）：

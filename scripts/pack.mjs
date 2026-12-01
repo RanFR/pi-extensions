@@ -11,8 +11,8 @@
  *   <archive>.sha256                 checksum of each archive
  *   manifest.json                    what was packed, and against which pi it was verified
  *
- * The archive holds one folder per extension plus INSTALL.md, THIRD_PARTY_LICENSES.md and
- * manifest.json. Extracting it into ~/.pi/agent/extensions/ is the whole installation:
+ * The archive holds one folder per extension plus INSTALL.md, LICENSE,
+ * THIRD_PARTY_LICENSES.md and manifest.json. Extracting it into ~/.pi/agent/extensions/ is the whole installation:
  * pi discovers every folder by its index.ts or package.json manifest, maps the packages it
  * supplies itself at load time, and the only runtime dependencies travel inside the
  * extension's own node_modules/.
@@ -78,7 +78,8 @@ const HOST_PROVIDED = /^(?:@earendil-works|@mariozechner)\/|^typebox(?:\/|$)|^@s
 /** Top-level folders of an extension that hold tests and installed packages: nothing pi loads. */
 const EXTENSION_SKIP_DIRS = /^(?:test|node_modules)$/;
 /** Tooling configuration of an extension. */
-const EXTENSION_SKIP_FILES = /\.test\.ts$|\.tsbuildinfo$|^tsconfig|^eslint\.config|^biome\.json$|^\.prettier|^\.npmignore$|^\.editorconfig$/;
+// Dot files never reach this test: copyExtension skips them first.
+const EXTENSION_SKIP_FILES = /\.test\.ts$|\.tsbuildinfo$|^tsconfig|^eslint\.config|^biome\.json$/;
 /**
  * Output pi-batch-runner leaves next to a manifest: `tasks.md.progress.json`, then
  * `.progress.json.done`, then `.progress.json.done.<stamp>.bak`, and `tasks.md.report.md`.
@@ -97,7 +98,9 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
 /** Segments Windows cannot write, whatever the tool that extracts the archive. */
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
-const WINDOWS_INVALID_CHARS = /[<>:"|?*\u0000-\u001f]/;
+const WINDOWS_INVALID_CHARS = /[<>:"|?*]/;
+/** Control characters (U+0000 to U+001F) cannot be stored either; tested by code point. */
+const hasControlChar = (/** @type {string} */ name) => [...name].some((character) => character.charCodeAt(0) < 0x20);
 const NATIVE_SUFFIXES = /\.(?:node|dll|so|dylib|exe)$/i;
 
 /** Bare `import` / `export … from` / `import()` specifiers, in any file type pi may load. */
@@ -248,6 +251,9 @@ async function main(options, problems, packed) {
 	// INSTALL.md quotes the count, so it and the manifest are written a second time once
 	// the count is known.
 	writeFileSync(join(stageDir, "THIRD_PARTY_LICENSES.md"), readFileSync(join(repoRoot, "THIRD_PARTY_LICENSES.md")));
+	// The license of this repository's own code: THIRD_PARTY_LICENSES.md refers to it by
+	// name, and most extensions carry no LICENSE file of their own.
+	writeFileSync(join(stageDir, "LICENSE"), readFileSync(join(repoRoot, "LICENSE")));
 	writeFileSync(join(stageDir, "INSTALL.md"), installInstructions(manifest));
 	writeFileSync(join(stageDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 	manifest.files = countFiles(stageDir);
@@ -268,7 +274,7 @@ async function main(options, problems, packed) {
 
 	console.log("==> Archiving");
 	const base = `pi-extensions-${manifest.version}`;
-	const members = [...folders, "INSTALL.md", "THIRD_PARTY_LICENSES.md", "manifest.json"];
+	const members = [...folders, "INSTALL.md", "LICENSE", "THIRD_PARTY_LICENSES.md", "manifest.json"];
 	/** @type {string[]} */
 	const artifacts = [];
 	const tarball = join(distDir, `${base}.tar.gz`);
@@ -466,7 +472,9 @@ export function portableProblems(folder, paths) {
 	const lowercased = new Map();
 	for (const relativePath of paths) {
 		const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
-		if (WINDOWS_INVALID_CHARS.test(name)) problems.push(`${folder}: "${relativePath}" contains a character Windows cannot store`);
+		if (WINDOWS_INVALID_CHARS.test(name) || hasControlChar(name)) {
+			problems.push(`${folder}: "${relativePath}" contains a character Windows cannot store`);
+		}
 		if (/[. ]$/.test(name)) problems.push(`${folder}: "${relativePath}" ends with a dot or space, which Windows drops`);
 		if (WINDOWS_RESERVED.test(name)) problems.push(`${folder}: "${relativePath}" is a reserved device name on Windows`);
 		const key = relativePath.toLowerCase();
@@ -581,7 +589,7 @@ function installInstructions(manifest) {
 |---|---|---|
 ${rows.join("\n")}
 
-根目录另有 \`manifest.json\`（版本与验证信息）、\`THIRD_PARTY_LICENSES.md\`（第三方许可声明）和本文件。
+根目录另有 \`LICENSE\`（本仓库自身的许可）、\`manifest.json\`（版本与验证信息）、\`THIRD_PARTY_LICENSES.md\`（第三方许可声明）和本文件。
 
 ## 安装（Windows 11）
 

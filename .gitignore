@@ -169,6 +169,7 @@ Thumbs.db
 # pi-schedule-prompt keeps its jobs and settings under .pi/, pi-batch-runner writes
 # <manifest>.progress.json[.done[.<stamp>.bak]] and <manifest>.report.md next to a manifest.
 .pi/schedule-prompts.json
+.pi/schedule-prompts.json.tmp
 .pi/schedule-prompts-settings.json
 *.progress.json
 *.progress.json.*

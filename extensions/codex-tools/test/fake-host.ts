@@ -19,8 +19,15 @@ interface GitAnswer {
 	truncated?: boolean;
 }
 
-/** Answers one git invocation. `args` excludes the leading `-c core.hooksPath=...` pair. */
+/** Answers one git invocation. `args` excludes the leading `-c <config>` pairs (see {@link gitArguments}). */
 export type GitScript = (args: string[]) => GitAnswer;
+
+/** The git subcommand and its flags: what is left of the arguments after the `-c <config>` pairs every call starts with. */
+export function gitArguments(args: readonly string[]): string[] {
+	let i = 0;
+	while (args[i] === "-c") i += 2;
+	return args.slice(i);
+}
 
 export interface HostOptions {
 	mode?: "tui" | "print" | "rpc" | "json";
@@ -51,7 +58,7 @@ export interface Host {
 	inputs: string[];
 	confirmations: Array<{ title: string; message: string }>;
 	statuses: Array<[key: string, text: string | undefined]>;
-	/** Git arguments of every invocation, without the leading hooks flag. */
+	/** Git arguments of every invocation, without the leading `-c <config>` pairs. */
 	gitCalls: string[][];
 	/** Components opened through `ui.custom`, oldest first. */
 	overlays: Component[];
@@ -182,8 +189,9 @@ export function createHost(options: HostOptions = {}): { pi: ExtensionAPI; host:
 			host.sent.push({ prompt, options: sendOptions });
 		},
 		exec: async (_command: string, args: string[]) => {
-			host.gitCalls.push(args.slice(2));
-			return { stdout: "", stderr: "", code: 0, killed: false, truncated: false, ...git(args.slice(2)) };
+			const gitArgs = gitArguments(args);
+			host.gitCalls.push(gitArgs);
+			return { stdout: "", stderr: "", code: 0, killed: false, truncated: false, ...git(gitArgs) };
 		},
 	};
 

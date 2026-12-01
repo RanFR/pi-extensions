@@ -4,18 +4,23 @@
  * output) and how their output becomes a working-tree diff or a review target.
  */
 
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { gitArguments } from "./fake-host.ts";
 import { commitTitle, defaultBranch, getWorkingTreeDiff, isGitRepo, localBranches, mergeBase, type ExecFn } from "../git.ts";
 
 type Answer = { stdout?: string; stderr?: string; code?: number; killed?: boolean; truncated?: boolean };
 const OK: Answer = {};
 
-/** A fake pi.exec: answers by the git arguments after the hooks flag and records every call. */
+/** A fake pi.exec: answers by the git arguments after the `-c <config>` pairs and records every call. */
 function fakeExec(answer: (git: string[]) => Answer) {
-	const calls: Array<{ git: string[]; options: { timeout?: number; maxBuffer?: number } | undefined }> = [];
+	const calls: Array<{ config: string[]; git: string[]; options: { timeout?: number; maxBuffer?: number } | undefined }> = [];
 	const exec: ExecFn = async (_command, args, options) => {
-		const git = args.slice(2);
-		calls.push({ git, options });
+		const git = gitArguments(args);
+		calls.push({ config: args.slice(0, args.length - git.length), git, options });
 		return { stdout: "", stderr: "", code: 0, killed: false, truncated: false, ...answer(git) };
 	};
 	const ran = () => calls.map((call) => call.git.join(" "));
@@ -26,10 +31,13 @@ const CWD = "/repo";
 const IS_A_REPO: Answer = { stdout: "true\n" };
 
 describe("repository questions", () => {
-	it("isGitRepo asks git, with hooks disabled and a time limit", async () => {
+	it("every call disables hooks and switches off path quoting, and has a time limit", async () => {
 		const git = fakeExec(() => IS_A_REPO);
 		expect(await isGitRepo(git.exec, CWD)).toBe(true);
 		expect(git.ran()).toEqual(["rev-parse --is-inside-work-tree"]);
+		// Git quotes a path outside ASCII as an octal escape ("\346\226\260.txt"); handed
+		// back to git as a path, that names nothing. So paths are listed as they are.
+		expect(git.calls[0]!.config).toEqual(["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false"]);
 		expect(git.calls[0]!.options).toMatchObject({ cwd: CWD, timeout: 30_000 });
 	});
 
@@ -88,6 +96,7 @@ describe("getWorkingTreeDiff", () => {
 		expect(await getWorkingTreeDiff(git.exec, CWD)).toEqual({
 			ok: true,
 			diff: "diff --git a/a.ts b/a.ts\n+changed\ndiff --git a/new.txt b/new.txt\n+new\ndiff --git a/notes/todo.md b/notes/todo.md\n+new\n",
+			warnings: [],
 		});
 
 		// Hooks never run, and no repository-configured diff driver either.
@@ -120,7 +129,7 @@ describe("getWorkingTreeDiff", () => {
 			return { code: 128 };
 		});
 
-		expect(await getWorkingTreeDiff(git.exec, CWD)).toEqual({ ok: true, diff: "staged\nunstaged\n" });
+		expect(await getWorkingTreeDiff(git.exec, CWD)).toEqual({ ok: true, diff: "staged\nunstaged\n", warnings: [] });
 		expect(git.ran().slice(2, 4)).toEqual([
 			"diff --cached --no-color --no-textconv --no-ext-diff --submodule=short --ignore-submodules=dirty",
 			"diff --no-color --no-textconv --no-ext-diff --submodule=short --ignore-submodules=dirty",
@@ -153,14 +162,64 @@ describe("getWorkingTreeDiff", () => {
 		});
 	});
 
-	it("skips an untracked file whose diff cannot be produced, keeping the rest", async () => {
+	it("keeps the rest when one untracked file cannot be diffed, and names that file and git's reason", async () => {
+		// Regression: the failure was dropped without a word, so a file vanished from the
+		// diff and nobody could tell.
 		const git = fakeExec((args) => {
 			if (args.includes("--is-inside-work-tree")) return IS_A_REPO;
 			if (args[0] === "diff" && args[1] === "HEAD") return OK;
 			if (args[0] === "ls-files") return { stdout: "fine.txt\nbroken.bin\n" };
 			if (args.at(-1) === "fine.txt") return { code: 1, stdout: "+fine\n" };
-			return { code: 2, stderr: "error: cannot read broken.bin" };
+			return { code: 2, stderr: "error: cannot read broken.bin\nmore detail" };
 		});
-		expect(await getWorkingTreeDiff(git.exec, CWD)).toEqual({ ok: true, diff: "+fine\n" });
+		expect(await getWorkingTreeDiff(git.exec, CWD)).toEqual({
+			ok: true,
+			diff: "+fine\n",
+			warnings: ["could not show the untracked file broken.bin: error: cannot read broken.bin"],
+		});
+	});
+});
+
+describe("against the real git", () => {
+	/** pi.exec as far as git.ts uses it: a bounded, synchronous child process. */
+	const realExec: ExecFn = async (command, args, options) => {
+		const result = spawnSync(command, args, { cwd: options?.cwd, timeout: options?.timeout, maxBuffer: options?.maxBuffer, encoding: "utf8" });
+		return {
+			stdout: result.stdout ?? "",
+			stderr: result.stderr ?? "",
+			code: result.status ?? -1,
+			killed: result.signal !== null,
+			truncated: false,
+		};
+	};
+	const hasGit = spawnSync("git", ["--version"]).status === 0;
+
+	it.skipIf(!hasGit)("shows untracked files whose names are not ASCII", async () => {
+		// Regression: `git ls-files` quotes such names by default, the quoted text was
+		// handed to `git diff --no-index` as a path, git answered with its usage text,
+		// and the file was missing from /diff without a word.
+		const dir = mkdtempSync(join(tmpdir(), "pi-diff-git-"));
+		try {
+			const git = (args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+			expect(git(["init", "--quiet"]).status).toBe(0);
+			expect(git(["config", "user.email", "test@example.com"]).status).toBe(0);
+			expect(git(["config", "user.name", "test"]).status).toBe(0);
+			writeFileSync(join(dir, "base.txt"), "base\n");
+			expect(git(["add", "."]).status).toBe(0);
+			expect(git(["commit", "--quiet", "-m", "base"]).status).toBe(0);
+			writeFileSync(join(dir, "新建 文档.txt"), "非 ASCII 文件名，带空格\n");
+			writeFileSync(join(dir, "ascii.txt"), "plain name\n");
+
+			const result = await getWorkingTreeDiff(realExec, dir);
+
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.warnings).toEqual([]);
+			expect(result.diff).toContain("+++ b/ascii.txt");
+			expect(result.diff).toContain("+++ b/新建 文档.txt");
+			expect(result.diff).toContain("+非 ASCII 文件名，带空格");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

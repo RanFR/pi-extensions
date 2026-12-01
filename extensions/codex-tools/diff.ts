@@ -4,15 +4,18 @@
  * Opens a scrollable full-screen viewer in TUI mode; outside TUI mode it prints the
  * diff to stdout (print mode) or writes a patch file and reports its path.
  *
+ * An untracked file that could not be diffed is reported by name. The diff itself stays
+ * exact, so stdout and the patch file remain usable as patches.
+ *
  * Adapts material from OpenAI Codex (https://github.com/openai/codex), Apache-2.0.
  * See LICENSE and NOTICE in this directory.
  *
  * @module
  */
 
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, truncateToWidth, type KeybindingsManager } from "@earendil-works/pi-tui";
 import { getWorkingTreeDiff } from "./git.ts";
@@ -145,14 +148,26 @@ async function showDiffViewer(diff: string, ctx: ExtensionCommandContext): Promi
 	});
 }
 
+/** The patch file of the previous /diff in this process; removed when the next one is written. */
+let previousPatch: string | undefined;
+
 /**
- * Writes the diff to a timestamped patch file in the OS temp directory.
+ * Writes the diff to `diff.patch` inside a directory of its own under the OS temp
+ * directory, removes the previous run's file, and returns the path.
+ *
+ * The diff holds whatever the working tree holds, untracked secrets included, so it must
+ * not sit where other users can read it (the directory is created for this one file, and
+ * the file is readable by its owner only where the OS has such a notion), and it must not
+ * pile up: one patch file per pi process.
  *
  * @returns Absolute path of the written patch file.
  */
 async function writePatchFile(diff: string): Promise<string> {
-	const path = join(tmpdir(), `pi-diff-${Date.now()}.patch`);
-	await writeFile(path, diff, "utf8");
+	const dir = await mkdtemp(join(tmpdir(), "pi-diff-"));
+	const path = join(dir, "diff.patch");
+	await writeFile(path, diff, { encoding: "utf8", mode: 0o600 });
+	if (previousPatch !== undefined) await rm(dirname(previousPatch), { recursive: true, force: true }).catch(() => {});
+	previousPatch = path;
 	return path;
 }
 
@@ -176,6 +191,13 @@ export function registerDiffCommand(pi: ExtensionAPI): void {
 				if (ctx.hasUI) ctx.ui.notify(`/diff — ${result.error}`, "error");
 				return;
 			}
+			// Before the empty check: a diff may be empty precisely because a file could not be shown.
+			if (result.warnings.length > 0) {
+				const message = `/diff — ${result.warnings.join("; ")}`;
+				if (ctx.hasUI) ctx.ui.notify(message, "warning");
+				else console.error(message);
+			}
+
 			const diff = result.diff;
 			if (diff.trim().length === 0) {
 				if (ctx.hasUI) ctx.ui.notify("No changes detected", "info");

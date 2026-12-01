@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as progress from "../lib/progress.ts";
-import { baseName, isTerminalStatus, progressPathFor, reportPathFor, type BatchState, type TaskStatus } from "../lib/types.ts";
+import { baseName, progressPathFor, reportPathFor, type BatchState } from "../lib/types.ts";
 
 let tmp: string;
 let listFile: string;
@@ -65,13 +65,6 @@ describe("path helpers and status predicates (lib/types.ts)", () => {
 		expect(baseName("C:\\Users\\me\\.pi\\agent\\sessions\\abc.jsonl")).toBe("abc.jsonl");
 		expect(baseName("abc.jsonl")).toBe("abc.jsonl");
 		expect(baseName("C:\\sessions\\")).toBe("");
-	});
-
-	it("isTerminalStatus truth table", () => {
-		const terminal: TaskStatus[] = ["ok", "failed", "skipped"];
-		const open: TaskStatus[] = ["pending", "running"];
-		for (const s of terminal) expect(isTerminalStatus(s)).toBe(true);
-		for (const s of open) expect(isTerminalStatus(s)).toBe(false);
 	});
 });
 

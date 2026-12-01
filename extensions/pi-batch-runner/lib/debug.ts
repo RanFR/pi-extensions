@@ -24,10 +24,11 @@ export function debugLogPath(): string {
  * @param message - Line to write; the caller prefixes its own tag, e.g. `[cmd]`.
  * @param logPath - Where to write; only tests need to pass their own.
  */
-export function debug(message: string, logPath: string = debugLogPath()): void {
+export function debug(message: string, logPath?: string): void {
+	// Read before anything is computed: with the switch off, this runs on every call for nothing.
 	if (!process.env.PI_BATCH_DEBUG) return;
 	try {
-		appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`);
+		appendFileSync(logPath ?? debugLogPath(), `${new Date().toISOString()} ${message}\n`);
 	} catch {
 		// Unwritable log: nothing to do, and nothing may break because of it.
 	}

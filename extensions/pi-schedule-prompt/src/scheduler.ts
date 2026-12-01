@@ -27,6 +27,13 @@ const UNIT_MS: Record<string, number> = {
 	d: 24 * 60 * 60 * 1000,
 };
 
+/**
+ * The longest delay Node's timers hold. Anything above it is clamped to 1 ms with a
+ * TimeoutOverflowWarning, so a one-shot a month out would fire at once and a month-long
+ * interval would send its prompt thousands of times a second.
+ */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Truncate `text` to `SUBAGENT_OUTPUT_SNIPPET_LENGTH`, appending an ellipsis if cut. */
 function snippet(text: string): string {
 	return text.length > SUBAGENT_OUTPUT_SNIPPET_LENGTH ? `${text.slice(0, SUBAGENT_OUTPUT_SNIPPET_LENGTH)}…` : text;
@@ -57,12 +64,6 @@ export class CronScheduler {
 	/** Inline prompts waiting for pi to accept them (see `deliverInline`), by job id. */
 	private pendingDeliveries = new Map<string, ReturnType<typeof setTimeout>>();
 	private activeSubagents = new Set<AbortController>();
-	/** Inline jobs currently executing. Kept in memory only — their runs are
-	 *  near-instant, so persisting a transient "running" flag would cost a disk
-	 *  write (and invalidate every other session's storage cache) for a state
-	 *  nobody can observe. Subagent runs DO persist `lastStatus: "running"`
-	 *  because they are long-lived and benefit from crash recovery. */
-	private runningIds = new Set<string>();
 	/** Texts of the prompts handed to pi whose turns have not ended yet. This is the
 	 *  state behind the recursion guard — see `isInsideScheduledPrompt`. */
 	private inFlight = new Set<string>();
@@ -133,7 +134,6 @@ export class CronScheduler {
 			clearInterval(timer);
 		}
 		this.timers.clear();
-		this.runningIds.clear();
 
 		// Prompts still waiting for pi to accept them die with the session — nothing is
 		// queued across sessions, same as a job whose time never came.
@@ -191,21 +191,30 @@ export class CronScheduler {
 
 	/** Remove every disabled job this session loads (own + unbound). Foreign
 	 *  sessions' disabled jobs are theirs to clean up. Returns the removed jobs.
-	 *  Shared by the tool `cleanup` action, the Jobs view, and session-exit
-	 *  auto-cleanup so all three stay in lockstep. */
+	 *  The explicit cleanup: the tool's `cleanup` action and the Jobs view. */
 	cleanupDisabledJobs(sessionId: string | undefined): CronJob[] {
-		const disabled = this.storage.getAllJobs().filter((job) => !job.enabled && CronScheduler.isLoadedFor(job, sessionId));
-		for (const job of disabled) {
+		return this.removeJobs(this.storage.getAllJobs().filter((job) => !job.enabled && CronScheduler.isLoadedFor(job, sessionId)));
+	}
+
+	/** Remove the one-shots that already fired and are disabled now. This is what a
+	 *  session does on its own when it ends or is replaced: such a job can never be
+	 *  worth keeping, while a recurring job that a person switched off to pause it,
+	 *  or a one-shot switched off before it fired, is theirs to remove. */
+	cleanupSpentOnceJobs(sessionId: string | undefined): CronJob[] {
+		return this.removeJobs(
+			this.storage
+				.getAllJobs()
+				.filter((job) => !job.enabled && job.type === "once" && job.lastRun !== undefined && CronScheduler.isLoadedFor(job, sessionId)),
+		);
+	}
+
+	/** Removes each job from the store and from the schedule. */
+	private removeJobs(jobs: CronJob[]): CronJob[] {
+		for (const job of jobs) {
 			this.storage.removeJob(job.id);
 			this.removeJob(job.id);
 		}
-		return disabled;
-	}
-
-	/** Whether an inline job is executing right now (memory-only state — the
-	 *  widget consults this in addition to the persisted `lastStatus`). */
-	isRunning(jobId: string): boolean {
-		return this.runningIds.has(jobId);
+		return jobs;
 	}
 
 	/**
@@ -268,13 +277,12 @@ export class CronScheduler {
 				const delay = new Date(job.schedule).getTime() - Date.now();
 
 				if (delay > 0) {
-					const timeout = setTimeout(() => {
-						this.executeJob(job);
+					this.armLater(job.id, delay, () => {
+						void this.executeJob(job);
 						// Auto-disable one-shot jobs after execution
 						this.storage.updateJob(job.id, { enabled: false });
 						this.emitChange({ type: "update", job: { ...job, enabled: false } });
-					}, delay);
-					this.timers.set(job.id, timeout);
+					});
 				} else {
 					// Job is in the past — disable it and tell the user via the TUI.
 					this.notifyUser(`Job "${job.name}" is scheduled in the past (${job.schedule}) — disabled`, "warning");
@@ -303,6 +311,26 @@ export class CronScheduler {
 				error: errMsg(error),
 			});
 		}
+	}
+
+	/**
+	 * Runs `fire` once, `delayMs` from now, in stretches a timer can hold (see
+	 * {@link MAX_TIMER_MS}). Each stretch replaces the previous one under the same id, so
+	 * stop(), removeJob() and updateJob() cancel a long wait exactly like a short one.
+	 */
+	private armLater(id: string, delayMs: number, fire: () => void): void {
+		const arm = (remaining: number) => {
+			const stretch = Math.min(remaining, MAX_TIMER_MS);
+			this.timers.set(
+				id,
+				setTimeout(() => {
+					const rest = remaining - stretch;
+					if (rest > 0) arm(rest);
+					else fire();
+				}, stretch),
+			);
+		};
+		arm(delayMs);
 	}
 
 	/**
@@ -366,14 +394,11 @@ export class CronScheduler {
 	 * pi queues the prompt as a follow-up, exactly as before.
 	 */
 	private deliverInline(job: CronJob): void {
-		this.runningIds.add(job.id);
 		try {
 			if (this.probeSession() === "busy") {
 				this.deferInline(job);
 				return;
 			}
-
-			this.emitChange({ type: "fire", job });
 
 			// Visible-only marker. The renderer reads from `details`, so `content`
 			// is intentionally empty — putting the prompt text in `content` would
@@ -406,8 +431,10 @@ export class CronScheduler {
 			// Only now is the prompt on its way: a throw above must leave nothing in flight.
 			this.inFlight.add(job.prompt);
 
-			// Single storage write of an inline fire: "running" lives in memory only
-			// (see runningIds), so the first persisted status is already terminal.
+			// Single storage write of an inline fire. No "running" state exists for it,
+			// in memory or on disk: the delivery is over before anything could observe
+			// one, so the first persisted status is already terminal. (Subagent runs
+			// do persist `lastStatus: "running"`: they are long-lived.)
 			this.recordRun(job, "success");
 
 			this.emitChange({ type: "fire", job });
@@ -423,8 +450,6 @@ export class CronScheduler {
 					error: errMsg(error),
 				});
 			}
-		} finally {
-			this.runningIds.delete(job.id);
 		}
 	}
 
@@ -681,8 +706,9 @@ export class CronScheduler {
 	 *
 	 * - `cron`: validates the 6-field expression
 	 * - `once`: accepts ISO timestamps and relative time (`+10s`); rejects past
-	 *   timestamps and ones <5s away (the agent should use relative time instead)
-	 * - `interval`: accepts duration strings (`5m`, `1h`, `30s`)
+	 *   timestamps and ones <5s away (the agent should use relative time instead).
+	 *   Any distance is fine: the wait is made in stretches a timer can hold.
+	 * - `interval`: accepts duration strings (`5m`, `1h`, `30s`) up to 24 days
 	 */
 	static validateSchedule(type: CronJobType, schedule: string): ValidateScheduleResult {
 		if (type === "interval") {
@@ -691,6 +717,12 @@ export class CronScheduler {
 				return {
 					ok: false,
 					error: `Invalid interval format: ${schedule}. Use format like '5m', '1h', '30s'`,
+				};
+			}
+			if (intervalMs > MAX_TIMER_MS) {
+				return {
+					ok: false,
+					error: `Interval is too long: ${schedule}. A timer can wait at most ${Math.floor(MAX_TIMER_MS / UNIT_MS.d)} days; for a longer period use a cron expression (for example '0 0 1 * *' for the first of each month).`,
 				};
 			}
 			return { ok: true, schedule, intervalMs };

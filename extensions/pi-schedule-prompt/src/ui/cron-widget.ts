@@ -181,7 +181,7 @@ export class CronWidget {
 		// Trailing "!" marks jobs that wake the parent agent on completion (notify=true).
 		const modelBadge = job.model ? ` ${theme.fg("accent", `[${truncate(job.model, MODEL_W)}${job.notify ? "!" : ""}]`)}` : "";
 
-		return ` ${jobStatusIcon(job, this.scheduler.isRunning(job.id), theme)} ${nameText} ${scheduleText} ${promptText} ${nextText} ${lastText} ${countText}${modelBadge}`;
+		return ` ${jobStatusIcon(job, theme)} ${nameText} ${scheduleText} ${promptText} ${nextText} ${lastText} ${countText}${modelBadge}`;
 	}
 
 	/**

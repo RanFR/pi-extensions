@@ -4,6 +4,7 @@
  */
 
 import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -56,5 +57,29 @@ describe("convention: CI runs where the bundle runs", () => {
 			expect(workflow, `matrix without ${os}`).toMatch(new RegExp(`^\\s*os:\\s*\\[[^\\]]*\\b${os}\\b`, "m"));
 		}
 		expect(workflow).toMatch(/^\s*runs-on:\s*\$\{\{\s*matrix\.os\s*\}\}/m);
+	});
+});
+
+describe("convention: line endings are the repository's decision, not the clone's", () => {
+	// Git for Windows defaults to core.autocrlf=true, and the GitHub Windows runners keep
+	// that default. Without attributes a checkout there turns every text file into CRLF,
+	// `prettier --check` (endOfLine: lf) fails on all of them, and the hook script no
+	// longer starts with `#!/bin/sh`. A Windows development machine sees the same.
+	it("every text file is checked out with LF, whatever the clone's core.autocrlf says", () => {
+		const result = spawnSync(
+			"git",
+			["-c", "core.autocrlf=true", "check-attr", "text", "eol", "--", "extensions/todo/index.ts", ".githooks/pre-commit"],
+			{
+				cwd: repoRoot,
+				encoding: "utf8",
+			},
+		);
+		expect(result.stderr).toBe("");
+		expect(result.stdout.trim().split("\n")).toEqual([
+			"extensions/todo/index.ts: text: auto",
+			"extensions/todo/index.ts: eol: lf",
+			".githooks/pre-commit: text: auto",
+			".githooks/pre-commit: eol: lf",
+		]);
 	});
 });

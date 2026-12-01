@@ -63,12 +63,12 @@ Or use `/schedule-prompt`: **Jobs** (add, toggle, rescope, remove, clean up) and
 
 ### Schedule formats
 
-| Format                        | Example                                             | Type       |
-| ----------------------------- | --------------------------------------------------- | ---------- |
-| Relative time                 | `+30s`, `+5m`, `+1h`, `+2d`                         | `once`     |
-| ISO timestamp                 | `2026-02-13T15:30:00Z` (at least 5 s in the future) | `once`     |
-| Interval                      | `5m`, `1h`, `1d`                                    | `interval` |
-| Cron (6 fields, with seconds) | `0 */5 * * * *`, `0 0 9 * * 1-5`                    | `cron`     |
+| Format                        | Example                                                           | Type       |
+| ----------------------------- | ----------------------------------------------------------------- | ---------- |
+| Relative time                 | `+30s`, `+5m`, `+1h`, `+2d`                                       | `once`     |
+| ISO timestamp                 | `2026-02-13T15:30:00Z` (at least 5 s in the future; any distance) | `once`     |
+| Interval                      | `5m`, `1h`, `1d` (at most 24 days)                                | `interval` |
+| Cron (6 fields, with seconds) | `0 */5 * * * *`, `0 0 9 * * 1-5`                                  | `cron`     |
 
 5-field cron expressions are accepted and normalised automatically.
 
@@ -76,6 +76,7 @@ Or use `/schedule-prompt`: **Jobs** (add, toggle, rescope, remove, clean up) and
 
 - Jobs are **session-bound by default**: they fire only in the pi session that created them. Set a job as shared (`s` in the Jobs overlay, or `Settings`) to let any pi in the directory fire it.
 - A job fires **only while pi is running**. Nothing is queued while pi is closed; a one-shot whose time has passed is disabled at startup.
+- A one-shot that has fired is disabled and **removed automatically** when the session ends or is reloaded. A job you disable yourself — to pause a recurring one, or to postpone a one-shot — stays until you remove it (`x` in the Jobs overlay, or the `remove` action), or until you run the cleanup (`c` in the Jobs overlay, or the `cleanup` action), which removes every disabled job of this session.
 - Jobs are stored in `<cwd>/.pi/schedule-prompts.json`, settings in `<cwd>/.pi/schedule-prompts-settings.json` (global defaults can be set in `~/.pi/agent/schedule-prompts-settings.json`).
 - A prompt fired by a job cannot create new jobs, and `schedule_prompt` is never available inside a subagent session.
 - Subagent jobs run unattended with `bash`, `read`, `edit`, `write`, `grep`, `find` and `ls` under your credentials — review prompts before adding them.

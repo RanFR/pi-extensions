@@ -45,13 +45,25 @@ export type ExecFn = (
 	options?: { cwd?: string; timeout?: number; maxBuffer?: number; signal?: AbortSignal },
 ) => Promise<ExecResult>;
 
+/** Outcome of {@link getWorkingTreeDiff} on success: the diff, and what could not be shown. */
+export interface WorkingTreeDiff {
+	/** Tracked changes against HEAD plus every untracked file as an addition. */
+	diff: string;
+	/** Untracked files that could not be diffed, each with git's reason. They are missing from `diff`. */
+	warnings: string[];
+}
+
 /** Wall-clock limit (in milliseconds) for each git invocation. */
 const GIT_TIMEOUT_MS = 30_000;
 /** Diffs can be huge; cap well below pi.exec's 256 MiB default. */
 const DIFF_MAX_BUFFER = 8 * 1024 * 1024;
 
-/** Hooks are disabled so /diff and /review never execute repo-local scripts. */
-const BASE_ARGS = ["-c", "core.hooksPath=/dev/null"];
+/**
+ * Hooks are disabled so /diff and /review never execute repo-local scripts. Paths are
+ * listed unquoted: with git's default quoting, a name outside ASCII comes back as
+ * `"\346\226\260.txt"`, which as a path names nothing.
+ */
+const BASE_ARGS = ["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false"];
 
 /**
  * Runs one git command with the shared timeout and hook-disable flags.
@@ -136,9 +148,9 @@ export async function commitTitle(exec: ExecFn, cwd: string, sha: string): Promi
  *
  * @param exec - Injected process executor.
  * @param cwd - Repository working directory.
- * @returns The combined diff, or an error message when any git step fails.
+ * @returns The combined diff with the files that could not be shown, or an error message when a git step fails.
  */
-export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<{ ok: true; diff: string } | { ok: false; error: string }> {
+export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<({ ok: true } & WorkingTreeDiff) | { ok: false; error: string }> {
 	if (!(await isGitRepo(exec, cwd))) {
 		return { ok: false, error: "not inside a git repository" };
 	}
@@ -182,6 +194,7 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<{ o
 		.filter((line) => line.length > 0);
 
 	let untrackedDiff = "";
+	const warnings: string[] = [];
 	for (const file of untrackedFiles) {
 		// git diff --no-index exits 1 when differences exist; that is success here.
 		const result = await exec("git", [...BASE_ARGS, "diff", ...DIFF_FLAGS, "--no-index", "--", "/dev/null", file], {
@@ -191,8 +204,12 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<{ o
 		});
 		if (result.code === 0 || result.code === 1) {
 			untrackedDiff += result.stdout;
+			continue;
 		}
+		// One unreadable file must not hide the others, but it must not vanish either.
+		const reason = result.stderr.trim().split("\n")[0];
+		warnings.push(`could not show the untracked file ${file}${reason ? `: ${reason}` : ""}`);
 	}
 
-	return { ok: true, diff: tracked + untrackedDiff };
+	return { ok: true, diff: tracked + untrackedDiff, warnings };
 }

@@ -30,7 +30,6 @@ function makeScheduler(storage: ReturnType<typeof makeStorage>, insideScheduled 
 		removeJob: () => {},
 		updateJob: () => {},
 		computeNextRun: () => null,
-		isRunning: () => false,
 		isInsideScheduledPrompt: () => insideScheduled,
 		cleanupDisabledJobs: (sessionId: string | undefined) => {
 			const disabled = storage.getAllJobs().filter((j: any) => !j.enabled && (!j.session || j.session === sessionId));

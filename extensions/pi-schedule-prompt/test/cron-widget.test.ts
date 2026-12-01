@@ -18,7 +18,6 @@ function makeStorage(jobs: CronJob[]): CronStorage {
 function makeScheduler(_jobs: CronJob[]): CronScheduler {
 	return {
 		computeNextRun: vi.fn(() => null),
-		isRunning: vi.fn(() => false),
 	} as any;
 }
 

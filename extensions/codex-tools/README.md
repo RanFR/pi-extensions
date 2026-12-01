@@ -45,11 +45,11 @@
 
 - 行级着色：`+` 绿、`-` 红、`@@` 强调色、`+++/---` 弱化
 - 无变更时提示 "No changes detected"；非 git 仓库报错
-- 单条 git 命令输出上限 8 MB；TUI 查看器最多渲染 2 MB（超出截断并提示），print 模式的 stdout 输出与 `.patch` 文件始终完整
+- 单条 git 命令输出上限 8 MB；TUI 查看器最多渲染 2 MB（超出截断并提示），print 模式的 stdout 输出与 `.patch` 文件始终完整；文件名含非 ASCII 字符（如中文）的未跟踪文件同样包含；某个未跟踪文件的 diff 产生不了时点名警告（TUI 通知 / stderr），不混进 diff 文本
 
 **安全设计**：所有 git 调用带 `core.hooksPath=/dev/null`（不执行仓库 hooks），并加 `--no-textconv --no-ext-diff`（不运行仓库配置的外部 diff 驱动与 textconv；git 的 `filter.*` clean 过滤器不在禁用范围内）。
 
-**模式回退**：print 模式（`pi -p "/diff"`）直接输出到 stdout；RPC/JSON 模式写入临时 `.patch` 文件并通知路径。
+**模式回退**：print 模式（`pi -p "/diff"`）直接输出到 stdout；RPC/JSON 模式写入临时 `.patch` 文件并通知路径。文件位于仅为它创建的私有临时目录（`<临时目录>/pi-diff-XXXXXX/diff.patch`，仅本人可读：diff 里有工作区的全部内容），下一次 `/diff` 会删除上一次的。
 
 ## /review — 代码审查
 

@@ -44,6 +44,19 @@ describe("/review <target>: named targets", () => {
 		expect(lastNotice(host).message).toContain("/review base <branch>");
 	});
 
+	it("/review base <branch> that shares no history with HEAD is an error, not a review of nothing", async () => {
+		// Regression: without a merge base the agent was handed a prompt asking it to go
+		// looking for the merge itself — for a branch name that was simply wrong.
+		const base = repository({ defaultBranch: "main" });
+		const host = await setup({
+			git: (args) => (args[0] === "merge-base" ? { code: 128, stderr: "fatal: Not a valid object name main" } : base(args)),
+		});
+		await host.command.handler("base main", host.ctx);
+		expect(host.sent).toHaveLength(0);
+		expect(lastNotice(host).type).toBe("error");
+		expect(lastNotice(host).message).toContain("'main'");
+	});
+
 	it("/review base <branch> reviews against the named branch without looking for a default", async () => {
 		const host = await setup({ git: repository({ defaultBranch: "main", branches: ["main", "develop"] }) });
 		await host.command.handler("base develop", host.ctx);

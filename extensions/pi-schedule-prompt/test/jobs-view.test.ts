@@ -21,9 +21,11 @@ function job(overrides: Partial<CronJob> & { id: string; name: string }): CronJo
 	return { type: "cron", schedule: "0 9 * * *", prompt: `do ${overrides.name}`, enabled: true, createdAt: "", runCount: 0, ...overrides };
 }
 
-const MINE = job({ id: "mine", name: "Mine", session: "me" });
-const SHARED = job({ id: "shared", name: "Shared" });
-const FOREIGN = job({ id: "foreign", name: "Foreign", session: "someone-else" });
+// Factories, not shared objects: the view mutates the store it is given (toggle,
+// rebind), and a job object shared between tests would carry those changes over.
+const mine = () => job({ id: "mine", name: "Mine", session: "me" });
+const shared = () => job({ id: "shared", name: "Shared" });
+const foreign = () => job({ id: "foreign", name: "Foreign", session: "someone-else" });
 
 function mount(jobs: CronJob[], runAdd: () => Promise<void> = async () => {}) {
 	// A mutable store, like the real CronStorage: a removal is visible to the next render.
@@ -45,7 +47,6 @@ function mount(jobs: CronJob[], runAdd: () => Promise<void> = async () => {}) {
 		removeJob: vi.fn(),
 		cleanupDisabledJobs: vi.fn(() => []),
 		computeNextRun: vi.fn(() => null),
-		isRunning: vi.fn(() => false),
 	};
 	const notify = vi.fn();
 	// Marked-up text tells the theme apart from plain strings in the rendered lines.
@@ -78,7 +79,7 @@ function mount(jobs: CronJob[], runAdd: () => Promise<void> = async () => {}) {
 
 describe("JobsView", () => {
 	it("lists this session's jobs first, then other sessions' read-only and unstyled", () => {
-		const { rowsOf, lineOf } = mount([FOREIGN, MINE, SHARED]);
+		const { rowsOf, lineOf } = mount([foreign(), mine(), shared()]);
 		const foreignHeader = lineOf("Other sessions (read-only):");
 		expect(lineOf("Mine")).toBeLessThan(lineOf("Shared"));
 		expect(lineOf("Shared")).toBeLessThan(foreignHeader);
@@ -97,7 +98,7 @@ describe("JobsView", () => {
 	});
 
 	it("q and Escape close exactly once, without asking for a repaint", () => {
-		const { view, done, requestRender } = mount([MINE]);
+		const { view, done, requestRender } = mount([mine()]);
 		view.handleInput("q");
 		view.handleInput("\x1b");
 		expect(done).toHaveBeenCalledTimes(2);
@@ -105,7 +106,7 @@ describe("JobsView", () => {
 	});
 
 	it("arrow keys move the selection; the host repaints after input, so the view does not ask", () => {
-		const { view, requestRender, rowsOf } = mount([MINE, SHARED]);
+		const { view, requestRender, rowsOf } = mount([mine(), shared()]);
 		expect(rowsOf("Mine")[0]).toMatch(/^ ▶ /);
 		view.handleInput(DOWN);
 		expect(rowsOf("Shared")[0]).toMatch(/^ ▶ /);
@@ -116,24 +117,24 @@ describe("JobsView", () => {
 	});
 
 	it("t toggles the selected own job in storage and reschedules it", () => {
-		const { view, storage, scheduler } = mount([MINE]);
+		const { view, storage, scheduler } = mount([mine()]);
 		view.handleInput("t");
 		expect(storage.updateJob).toHaveBeenCalledWith("mine", { enabled: false });
-		expect(scheduler.updateJob).toHaveBeenCalledWith("mine", { ...MINE, enabled: false });
+		expect(scheduler.updateJob).toHaveBeenCalledWith("mine", { ...mine(), enabled: false });
 	});
 
 	it("s rebinds the selected job between this session and shared", () => {
-		const { view, storage, scheduler } = mount([MINE, SHARED]);
+		const { view, storage, scheduler } = mount([mine(), shared()]);
 		view.handleInput("s");
 		expect(storage.updateJob).toHaveBeenCalledWith("mine", { session: undefined });
-		expect(scheduler.updateJob).toHaveBeenCalledWith("mine", { ...MINE, session: undefined });
+		expect(scheduler.updateJob).toHaveBeenCalledWith("mine", { ...mine(), session: undefined });
 		view.handleInput(DOWN);
 		view.handleInput("s");
 		expect(storage.updateJob).toHaveBeenLastCalledWith("shared", { session: "me" });
 	});
 
 	it("x asks for confirmation; y removes, n backs out", () => {
-		const { view, lines, storage, scheduler } = mount([MINE]);
+		const { view, lines, storage, scheduler } = mount([mine()]);
 		view.handleInput("x");
 		expect(lines()).toContain('<warning> Remove "Mine"? (y/n)</warning>');
 		expect(storage.removeJob).not.toHaveBeenCalled();
@@ -152,7 +153,7 @@ describe("JobsView", () => {
 
 	it("c offers to clean up disabled own jobs and does so on y", () => {
 		const disabled = job({ id: "off", name: "Off", enabled: false, session: "me" });
-		const { view, scheduler, lines } = mount([disabled, FOREIGN]);
+		const { view, scheduler, lines } = mount([disabled, foreign()]);
 		view.handleInput("c");
 		expect(lines()).toContain("<warning> Remove 1 disabled job(s) in this session? (y/n)</warning>");
 		view.handleInput("y");
@@ -160,7 +161,7 @@ describe("JobsView", () => {
 	});
 
 	it("leaves another session's jobs alone", () => {
-		const { view, storage, scheduler, rowsOf, lines } = mount([MINE, FOREIGN]);
+		const { view, storage, scheduler, rowsOf, lines } = mount([mine(), foreign()]);
 		view.handleInput(DOWN);
 		expect(rowsOf("Foreign")[0]).toMatch(/^ ▶ /);
 		view.handleInput("t");
@@ -174,7 +175,7 @@ describe("JobsView", () => {
 	it("a runs the add flow and repaints once it is done", async () => {
 		let finish: () => void = () => {};
 		const runAdd = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-		const { view, requestRender } = mount([MINE], runAdd);
+		const { view, requestRender } = mount([mine()], runAdd);
 		view.handleInput("a");
 		expect(runAdd).toHaveBeenCalledTimes(1);
 		expect(requestRender).not.toHaveBeenCalled();
@@ -183,7 +184,7 @@ describe("JobsView", () => {
 	});
 
 	it("reports a failing add flow through notify and still repaints", async () => {
-		const { view, notify, requestRender } = mount([MINE], async () => {
+		const { view, notify, requestRender } = mount([mine()], async () => {
 			throw new Error("boom");
 		});
 		view.handleInput("a");

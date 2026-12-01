@@ -24,7 +24,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
+import { isExtensionEntry, locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
 
 /**
  * Tools and commands each extension must register. Keep in sync when an extension changes
@@ -168,12 +168,12 @@ try {
 		const entry = manifest.pi?.extensions?.[0];
 		check(typeof entry === "string", `${name}: package.json has no pi.extensions entry`);
 		if (typeof entry !== "string") continue;
-		const suffix = `/${name}/${entry.replace(/^\.\//, "")}`;
+		// The suffix carries a `/` on every platform; isExtensionEntry compares segments.
 		const extension = loaded.extensions.find(
 			(/** @type {{ resolvedPath?: unknown }} */ candidate) =>
-				typeof candidate.resolvedPath === "string" && realpath(candidate.resolvedPath).endsWith(suffix),
+				typeof candidate.resolvedPath === "string" && isExtensionEntry(realpath(candidate.resolvedPath), name, entry),
 		);
-		check(extension, `${name}: not discovered (expected an entry ending in ${suffix})`);
+		check(extension, `${name}: not discovered (expected the entry ${entry} under its folder)`);
 		if (!extension) continue;
 		const tools = [...extension.tools.keys()];
 		const commands = [...extension.commands.keys()];

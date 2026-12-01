@@ -215,6 +215,8 @@ describe("runSubagentOnce", () => {
 			subscribe: vi.fn(() => vi.fn()),
 			prompt: vi.fn().mockResolvedValue(undefined),
 			messages: [],
+			// The session branch: where a failed turn would be recorded (see runSubagentOnce).
+			sessionManager: { getBranch: () => [] },
 			bindExtensions: vi.fn(),
 			dispose: vi.fn(),
 			extensionRunner: { emit: vi.fn().mockResolvedValue(undefined) },
@@ -425,15 +427,19 @@ const SETTINGS_STUB = { settingsManager: "stub" };
 const SRC_DIR = fileURLToPath(new URL("../src", import.meta.url));
 
 function hygieneSession() {
-	return {
+	const session = {
 		abort: vi.fn(),
 		subscribe: vi.fn(() => vi.fn()),
 		prompt: vi.fn().mockResolvedValue(undefined),
-		messages: [],
+		messages: [] as unknown[],
+		// The session branch is where pi records a failed turn (runSubagentOnce reads it).
+		sessionManager: undefined as unknown,
 		bindExtensions: vi.fn(),
 		dispose: vi.fn(),
 		extensionRunner: { emit: vi.fn().mockResolvedValue(undefined) },
 	};
+	session.sessionManager = { getBranch: () => session.messages.map((message) => ({ type: "message", message })) };
+	return session;
 }
 
 function hygieneCtx(projectTrusted = false) {
@@ -526,6 +532,40 @@ describe("runSubagentOnce — session hygiene", () => {
 		expect(session.dispose).toHaveBeenCalledOnce();
 	});
 
+	it("reports a run that pi ended with an error or an abort as a failure, not as an empty success", async () => {
+		// Regression: pi does not reject prompt() when the model call fails. The turn
+		// ends on an assistant message whose stopReason says so, which came back as
+		// `{ ok: true, text: "" }`: the job was recorded as having run, with no output.
+		const cases: Array<[string, string | undefined, string]> = [
+			["error", "context_length_exceeded: prompt is too long", "context_length_exceeded: prompt is too long"],
+			["error", undefined, "the model run ended with an error"],
+			["aborted", undefined, "the run was aborted"],
+		];
+		for (const [stopReason, errorMessage, error] of cases) {
+			resetSessionMocks();
+			const session = hygieneSession();
+			(session.messages as unknown[]).push({
+				role: "assistant",
+				content: [{ type: "text", text: "partial output" }],
+				stopReason,
+				errorMessage,
+			});
+			mockCreateAgentSession.mockResolvedValue(sessionResult(session));
+
+			expect(await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id)).toEqual({ ok: false, error });
+			// A failed run is released like any other.
+			expect(session.dispose).toHaveBeenCalledOnce();
+		}
+	});
+
+	it("a run that ended normally is a success, whatever text it produced", async () => {
+		const session = hygieneSession();
+		(session.messages as unknown[]).push({ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" });
+		mockCreateAgentSession.mockResolvedValue(sessionResult(session));
+
+		expect(await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id)).toEqual({ ok: true, text: "done" });
+	});
+
 	it("skips the run entirely when aborted before the session exists", async () => {
 		const controller = new AbortController();
 		controller.abort();
@@ -546,11 +586,19 @@ describe("isOwnExtension", () => {
 		expect(isOwnExtension({ resolvedPath: undefined as unknown as string })).toBe(false);
 	});
 
-	it("resolves through symlinks", () => {
+	it("resolves through symlinks", (ctx) => {
 		const dir = mkdtempSync(join(tmpdir(), "own-ext-"));
 		try {
 			const link = join(dir, "link");
-			symlinkSync(SRC_DIR, link, "dir");
+			try {
+				symlinkSync(SRC_DIR, link, "dir");
+			} catch (error) {
+				// Windows makes directory symlinks a privilege (Developer Mode or administrator).
+				const code = (error as NodeJS.ErrnoException).code;
+				if (code !== "EPERM" && code !== "EACCES") throw error;
+				ctx.skip();
+				return;
+			}
 			expect(isOwnExtension({ resolvedPath: join(link, "index.ts") })).toBe(true);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });

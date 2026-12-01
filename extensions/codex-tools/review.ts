@@ -143,10 +143,14 @@ async function buildPrompt(pi: ExtensionAPI, cwd: string, target: ReviewTarget):
 			hint = "uncommitted changes";
 			break;
 		case "base": {
+			// Without a merge base there is nothing to review against: the name is
+			// misspelt, or the branch shares no history with HEAD. Sending the agent
+			// off to look for the merge itself only hid the mistake behind a vague task.
 			const sha = await mergeBase(pi.exec, cwd, target.branch);
-			request = sha
-				? `Review the code changes against the base branch '${target.branch}'. The merge base commit for this comparison is ${sha}. Run \`git diff ${sha}\` to inspect the changes relative to ${target.branch}. Provide prioritized, actionable findings.`
-				: `Review the code changes against the base branch '${target.branch}'. Start by finding the merge diff between the current branch and ${target.branch}'s upstream (e.g. \`git merge-base HEAD "${target.branch}"\`), then run \`git diff\` against that SHA. Provide prioritized, actionable findings.`;
+			if (!sha) {
+				throw new Error(`could not find a merge base with '${target.branch}': no such branch, or it shares no history with HEAD`);
+			}
+			request = `Review the code changes against the base branch '${target.branch}'. The merge base commit for this comparison is ${sha}. Run \`git diff ${sha}\` to inspect the changes relative to ${target.branch}. Provide prioritized, actionable findings.`;
 			hint = `changes vs ${target.branch}`;
 			break;
 		}
@@ -188,15 +192,15 @@ export function registerReviewCommand(pi: ExtensionAPI): void {
 				return;
 			}
 			let target: ReviewTarget | undefined;
+			let prompt: string;
 			try {
 				target = await resolveTarget(pi, args, ctx);
+				if (!target) return;
+				prompt = await buildPrompt(pi, ctx.cwd, target);
 			} catch (error) {
 				if (ctx.hasUI) ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
 				return;
 			}
-			if (!target) return;
-
-			const prompt = await buildPrompt(pi, ctx.cwd, target);
 			pi.sendUserMessage(prompt, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 		},
 	});

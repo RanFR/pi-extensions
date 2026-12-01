@@ -318,7 +318,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			return;
 		}
 
-		// Option parsing. The *Explicit flags drive the resume override semantics:
+		// Option parsing. The explicit flags drive the resume override semantics:
 		// only options passed on this command line override the progress file's
 		// saved values (see the resume branch below).
 		const config = { retries: DEFAULT_RETRIES, onExhaust: DEFAULT_ON_EXHAUST, startAt: 1, dryRun: false };
@@ -493,15 +493,9 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		progress.saveProgress(state);
 		ctx.ui.setStatus("batch", report.statusText(state, Date.now()));
 
+		// The bell is the executor's default (a terminal bell); nothing to override here.
 		const deps: EngineDeps = {
 			settled: settledBus,
-			bell: () => {
-				try {
-					process.stdout.write("\x07");
-				} catch {
-					// ignore
-				}
-			},
 			onBatchEnd: () => {
 				activeBatch = null;
 			},

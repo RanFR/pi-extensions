@@ -110,12 +110,15 @@ export default function (pi: ExtensionAPI) {
 		}
 	};
 
-	const autoCleanupDisabledJobs = (ctx: ExtensionContext) => {
-		// Only sweep our own (or unbound) disabled jobs — never another session's.
+	// What a session sweeps on its own when it ends or is replaced: the one-shots that
+	// already fired. A job a person switched off — to pause a recurring one, or to
+	// postpone a one-shot — stays until they remove it or run the explicit cleanup.
+	const autoCleanupSpentJobs = (ctx: ExtensionContext) => {
+		// Only our own (or unbound) spent jobs — never another session's.
 		if (!storage || !scheduler) return;
-		const removed = scheduler.cleanupDisabledJobs(ctx.sessionManager.getSessionId());
+		const removed = scheduler.cleanupSpentOnceJobs(ctx.sessionManager.getSessionId());
 		if (removed.length > 0) {
-			ctx.ui.notify(`Auto-cleanup: removing ${removed.length} disabled job(s)`, "info");
+			ctx.ui.notify(`Auto-cleanup: removing ${removed.length} one-shot job(s) that already ran`, "info");
 		}
 	};
 
@@ -130,7 +133,7 @@ export default function (pi: ExtensionAPI) {
 		if (isSubagentSession(event)) return;
 
 		if (event.reason !== "startup") {
-			autoCleanupDisabledJobs(ctx);
+			autoCleanupSpentJobs(ctx);
 		}
 		schedulingActive = false;
 		initializeSession(ctx);
@@ -139,7 +142,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async (_event, ctx) => {
 		if (!schedulingActive) return;
 		schedulingActive = false;
-		autoCleanupDisabledJobs(ctx);
+		autoCleanupSpentJobs(ctx);
 		cleanupSession(ctx);
 	});
 

@@ -17,7 +17,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
@@ -198,6 +198,12 @@ describe("pi host integration", () => {
 				const text = JSON.stringify(last?.content ?? "");
 				if (last?.role === "tool") return say(res, "scheduled");
 				if (last?.role === "user" && text.includes("ping")) return say(res, "SUBAGENT_RESULT");
+				// A subagent run whose model call fails for good: a 400 is not retried.
+				if (last?.role === "user" && text.includes("FAIL PROMPT")) {
+					res.writeHead(400, { "content-type": "application/json" });
+					res.end(JSON.stringify({ error: { message: "context_length_exceeded: prompt is too long", type: "invalid_request_error" } }));
+					return;
+				}
 				if (text.includes("Say OK")) return say(res, "OK");
 				// Busy-session scenario: a slow reply holds the run while three jobs fire
 				// into it (see the test below).
@@ -213,6 +219,8 @@ describe("pi host integration", () => {
 				if (text.includes("add inline")) return call(res, "call_inline", add("inline-once", "+1s", "once", "Say OK"));
 				if (text.includes("add subagent"))
 					return call(res, "call_sub", add("sub-once", "+1s", "once", "subagent ping", { model: "fake-1", extensions: true }));
+				if (text.includes("add failing subagent"))
+					return call(res, "call_fail", add("sub-fail", "+1s", "once", "FAIL PROMPT", { model: "fake-1" }));
 				if (text.includes("add after fire")) return call(res, "call_after", add("after-fire", "+1s", "once", "Say OK"));
 				return say(res, "generic");
 			});
@@ -406,6 +414,23 @@ describe("pi host integration", () => {
 		expect(job("after-fire")).toMatchObject({ enabled: false, lastStatus: "success", runCount: 1 });
 	}, 30_000);
 
+	it("a subagent job whose model call fails is recorded as an error, not as a run without output", async () => {
+		// Regression: pi ends the subagent's turn on an assistant message with
+		// stopReason "error" rather than rejecting prompt(), and that was taken for a
+		// success — the job turned green and said it produced no text.
+		await session.prompt("add failing subagent", { source: "interactive" });
+		await until(() => job("sub-fail")?.lastStatus === "error", "the failed subagent job to be recorded as an error");
+
+		expect(userRequests("FAIL PROMPT")).toHaveLength(1);
+		expect(job("sub-fail")).toMatchObject({ enabled: false, lastStatus: "error", runCount: 0 });
+		const markers = session.messages.filter((m) => m.role === "custom");
+		const reported = markers.find((m) => {
+			const details = (m as { details?: { jobName?: string; mode?: string } }).details;
+			return details?.jobName === "sub-fail" && details.mode === "subagent_error";
+		});
+		expect(reported, "the user is told the job failed").toBeDefined();
+	}, 30_000);
+
 	it("jobs firing into a busy session: the guard holds and the markers stay silent", async () => {
 		// Three jobs fire while the slow run below is streaming. pi appends their
 		// markers when that turn ends and then runs the two prompts one after another,
@@ -446,13 +471,63 @@ describe("pi host integration", () => {
 		expect(requests.slice(before).filter((r) => lastUserText(r).includes("subagent ping"))).toHaveLength(1);
 	}, 40_000);
 
-	it("reloads cleanly and stops all scheduling on shutdown", async () => {
+	it("reloads cleanly, keeps the jobs a person paused, and stops all scheduling on shutdown", async () => {
 		await session.reload();
 		expect(extensionErrors).toEqual([]);
+
+		// What session exit sweeps on its own: one-shots that already fired. A recurring
+		// job switched off to pause it, and a one-shot switched off before it fired, stay.
+		// Regression: every disabled job used to be deleted here, without asking.
+		const ran = new Date().toISOString();
+		const atExit = {
+			version: 1,
+			jobs: [
+				...jobs(),
+				{
+					id: "paused-recurring",
+					name: "paused recurring",
+					type: "cron",
+					schedule: "0 0 9 * * 1",
+					prompt: "p",
+					enabled: false,
+					createdAt: ran,
+					runCount: 7,
+					lastRun: ran,
+				},
+				{
+					id: "spent-once",
+					name: "spent once",
+					type: "once",
+					schedule: ran,
+					prompt: "p",
+					enabled: false,
+					createdAt: ran,
+					runCount: 1,
+					lastRun: ran,
+				},
+				{
+					id: "postponed-once",
+					name: "postponed once",
+					type: "once",
+					schedule: ran,
+					prompt: "p",
+					enabled: false,
+					createdAt: ran,
+					runCount: 0,
+				},
+			],
+		};
+		mkdirSync(dirname(storagePath), { recursive: true });
+		writeFileSync(storagePath, JSON.stringify(atExit, null, 2));
 
 		await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
 		session.dispose();
 		disposed = true;
+
+		const survivors = jobs().map((j) => j.id);
+		expect(survivors).toContain("paused-recurring");
+		expect(survivors).toContain("postponed-once");
+		expect(survivors).not.toContain("spent-once");
 
 		// Nothing may reach the model any more once the session is gone.
 		const before = requests.length;

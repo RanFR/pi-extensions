@@ -9,7 +9,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
 	createAgentSession,
@@ -173,7 +173,7 @@ async function releaseSession(session: AgentSession): Promise<void> {
 	}
 }
 
-export function resolveModel(registry: Pick<ModelRegistry, "find" | "getAvailable">, modelStr: string): Model<any> | undefined {
+export function resolveModel(registry: Pick<ModelRegistry, "find" | "getAvailable">, modelStr: string): Model<Api> | undefined {
 	let fuzzyNeedle = modelStr;
 	const slash = modelStr.indexOf("/");
 	if (slash !== -1) {
@@ -209,6 +209,26 @@ export function getLastAssistantText(session: AgentSession): string {
 		if (text) return text;
 	}
 	return "";
+}
+
+/**
+ * Why the subagent's last turn did not end well, when it did not: pi does not reject
+ * `prompt()` when the model call fails or the run is aborted. It records the failure on
+ * the session branch as an assistant message whose `stopReason` and `errorMessage` say
+ * so — and only there: a failed turn never enters the agent's context, which is what
+ * `session.messages` is, so the branch is the place to look.
+ */
+function lastTurnFailure(session: AgentSession): string | undefined {
+	const branch = session.sessionManager.getBranch();
+	for (let i = branch.length - 1; i >= 0; i--) {
+		const entry = branch[i];
+		if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+		const message = entry.message;
+		if (message.stopReason === "error") return message.errorMessage?.trim() || "the model run ended with an error";
+		if (message.stopReason === "aborted") return "the run was aborted";
+		return undefined;
+	}
+	return undefined;
 }
 
 export function describeAvailableModels(registry: Pick<ModelRegistry, "getAvailable">): string {
@@ -340,6 +360,9 @@ export async function runSubagentOnce(
 		try {
 			await session.prompt(prompt);
 			// Read the result before teardown releases the session.
+			const failure = lastTurnFailure(session);
+			// A failed run reported as a success left the job green with no output to show.
+			if (failure) return { ok: false, error: failure };
 			return { ok: true, text: getLastAssistantText(session) };
 		} finally {
 			if (signal && onAbort) {

@@ -799,6 +799,16 @@ describe("CronScheduler.validateSchedule", () => {
 		if (!r.ok) expect(r.error).toContain("'5m', '1h', '30s'");
 	});
 
+	it("interval: rejects a period longer than a timer can hold, and points at cron", () => {
+		// Regression: "30d" was accepted and handed to setInterval, which Node clamps
+		// to 1 ms above 2^31-1: the prompt went out dozens of times per second.
+		const r = CronScheduler.validateSchedule("interval", "30d");
+		expect(r.ok).toBe(false);
+		if (!r.ok) expect(r.error).toMatch(/at most 24 days[\s\S]*cron/);
+		// The longest period that does fit is still accepted.
+		expect(CronScheduler.validateSchedule("interval", "24d")).toMatchObject({ ok: true, intervalMs: 24 * 86_400_000 });
+	});
+
 	it("once: accepts relative time and resolves to ISO", () => {
 		const r = CronScheduler.validateSchedule("once", "+5m");
 		expect(r.ok).toBe(true);
@@ -1048,10 +1058,9 @@ describe("CronScheduler — inline running state stays in memory", () => {
 		const statuses = updateSpy.mock.calls.map(([, partial]: any[]) => partial?.lastStatus);
 		expect(statuses).toEqual(["success"]); // exactly one write, already terminal
 		expect(storage.getJob("job-1").runCount).toBe(3);
-		expect(scheduler.isRunning("job-1")).toBe(false);
 	});
 
-	it("isRunning clears even when the fire fails", async () => {
+	it("records the error when the fire fails", async () => {
 		const pi = makePi();
 		pi.sendUserMessage = vi.fn(() => {
 			throw new Error("stale pi");
@@ -1062,7 +1071,6 @@ describe("CronScheduler — inline running state stays in memory", () => {
 
 		await (scheduler as any).executeJob(job);
 
-		expect(scheduler.isRunning("job-1")).toBe(false);
 		expect(storage.getJob("job-1").lastStatus).toBe("error");
 	});
 
@@ -1205,11 +1213,45 @@ describe("CronScheduler — cleanupDisabledJobs", () => {
 
 		const removed = scheduler.cleanupDisabledJobs("session-A");
 
-		expect(removed.map((j) => j.id).sort()).toEqual(["mine", "unbound"]);
+		expect(removed.map((j: CronJob) => j.id).sort()).toEqual(["mine", "unbound"]);
 		expect(storage.getJob("mine")).toBeUndefined();
 		expect(storage.getJob("unbound")).toBeUndefined();
 		expect(storage.getJob("foreign")).toBeDefined();
 		expect(storage.getJob("live")).toBeDefined();
+	});
+});
+
+describe("CronScheduler — cleanupSpentOnceJobs (what session exit does on its own)", () => {
+	it("removes the one-shots that already fired, disabled or not yet fired ones and recurring ones stay", () => {
+		// Regression: session exit removed every disabled job, so a recurring job that
+		// the user had switched off to pause it was gone for good after a restart.
+		const ran = new Date().toISOString();
+		const spent = exampleJob({ id: "spent", type: "once", enabled: false, lastRun: ran, runCount: 1, session: "session-A" });
+		const spentUnbound = exampleJob({ id: "spent-unbound", type: "once", enabled: false, lastRun: ran, runCount: 1 });
+		const spentForeign = exampleJob({ id: "spent-foreign", type: "once", enabled: false, lastRun: ran, runCount: 1, session: "session-B" });
+		const postponed = exampleJob({ id: "postponed", type: "once", enabled: false, session: "session-A" });
+		const pausedRecurring = exampleJob({
+			id: "paused",
+			type: "cron",
+			schedule: "0 0 9 * * 1",
+			enabled: false,
+			lastRun: ran,
+			runCount: 7,
+			session: "session-A",
+		});
+		const live = exampleJob({ id: "live", type: "once", lastRun: ran, runCount: 1, session: "session-A" });
+		const storage = makeStorage([spent, spentUnbound, spentForeign, postponed, pausedRecurring, live]);
+		const scheduler = new CronScheduler(storage, makePi(), makeCtx("session-A"));
+
+		const removed = scheduler.cleanupSpentOnceJobs("session-A");
+
+		expect(removed.map((j: CronJob) => j.id).sort()).toEqual(["spent", "spent-unbound"]);
+		expect(
+			storage
+				.getAllJobs()
+				.map((j: CronJob) => j.id)
+				.sort(),
+		).toEqual(["live", "paused", "postponed", "spent-foreign"]);
 	});
 });
 
@@ -1258,7 +1300,6 @@ describe("CronScheduler — inline delivery waits for a busy session", () => {
 		expect(pi.sendMessage).not.toHaveBeenCalled();
 		expect(pi.sendUserMessage).not.toHaveBeenCalled();
 		expect(storage.getJob("job-1").lastStatus).toBeUndefined();
-		expect(scheduler.isRunning("job-1")).toBe(false);
 
 		vi.advanceTimersByTime(999);
 		expect(pi.sendUserMessage).not.toHaveBeenCalled();
@@ -1387,5 +1428,83 @@ describe("CronScheduler — inline delivery waits for a busy session", () => {
 		expect(storage.getJob("job-1")).toMatchObject({ lastStatus: "error", runCount: 0 });
 		expect(ctx.ui.notify).toHaveBeenCalledOnce();
 		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+describe("CronScheduler — long waits", () => {
+	const DAY = 86_400_000;
+	/** The longest delay Node's timers hold; anything above is clamped to 1 ms. */
+	const MAX_TIMER_MS = 2 ** 31 - 1;
+	const farAhead = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+
+	it("never arms a timer longer than a timer can hold", () => {
+		vi.useFakeTimers();
+		try {
+			// Recorded around the fake timers the scheduler will go through.
+			const delays: number[] = [];
+			for (const name of ["setTimeout", "setInterval"] as const) {
+				const fake = globalThis[name] as (fn: () => void, ms?: number, ...rest: unknown[]) => unknown;
+				vi.spyOn(globalThis, name).mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+					delays.push(ms ?? 0);
+					return fake(fn, ms, ...rest);
+				}) as (typeof globalThis)[typeof name]);
+			}
+			const jobs = [
+				exampleJob({ id: "far", type: "once", schedule: farAhead(400) }),
+				exampleJob({ id: "monthly", type: "interval", schedule: "24d", intervalMs: 24 * DAY }),
+			];
+			const scheduler = new CronScheduler(makeStorage(jobs), makePi(), makeCtx());
+			scheduler.start();
+			scheduler.stop();
+
+			// Regression: a one-shot 30 days out was handed to setTimeout as 2_592_000_000 ms.
+			expect(delays.length).toBeGreaterThanOrEqual(2);
+			for (const delay of delays) expect(delay).toBeLessThanOrEqual(MAX_TIMER_MS);
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it("a one-shot a month out waits in stretches, then fires exactly once and is spent", () => {
+		vi.useFakeTimers();
+		try {
+			const job = exampleJob({ type: "once", schedule: farAhead(30) });
+			const storage = makeStorage([job]);
+			const pi = makePi();
+			const scheduler = new CronScheduler(storage, pi, makeCtx());
+			scheduler.start();
+
+			vi.advanceTimersByTime(29 * DAY);
+			expect(pi.sendUserMessage).not.toHaveBeenCalled();
+			expect(storage.getJob("job-1")?.enabled).toBe(true);
+
+			vi.advanceTimersByTime(1 * DAY + 1000);
+			expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
+			expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", { deliverAs: "followUp" });
+			// Ran once, so it is disabled, and nothing is left to fire a second time.
+			expect(storage.getJob("job-1")?.enabled).toBe(false);
+			vi.advanceTimersByTime(30 * DAY);
+			expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
+
+			scheduler.stop();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("stop() cancels a long wait in the middle of its stretches", () => {
+		vi.useFakeTimers();
+		try {
+			const pi = makePi();
+			const scheduler = new CronScheduler(makeStorage([exampleJob({ type: "once", schedule: farAhead(60) })]), pi, makeCtx());
+			scheduler.start();
+			vi.advanceTimersByTime(25 * DAY);
+			scheduler.stop();
+			vi.advanceTimersByTime(60 * DAY);
+			expect(pi.sendUserMessage).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

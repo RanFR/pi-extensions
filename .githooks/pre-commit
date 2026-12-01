@@ -1,14 +1,25 @@
 #!/bin/sh
-# Pre-commit hygiene: prettier --check + biome lint on the staged files.
+# Pre-commit hygiene: the staged files must be formatted (prettier --check) and lint-clean
+# (biome lint), and what is checked is what is being committed.
 # Enable once per clone:  git config core.hooksPath .githooks
 # Bypass for a single commit: git commit --no-verify
 
 staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.mjs' '*.json' '*.md' '*.yml' '*.yaml')
 [ -z "$staged" ] && exit 0
 
-# Do not touch files that no longer exist (renamed away or deleted after staging).
-staged=$(printf '%s\n' $staged | while IFS= read -r file; do [ -f "$file" ] && printf '%s\n' "$file"; done)
-[ -z "$staged" ] && exit 0
+# The checks below read the working tree. That is only the committed content when every
+# staged file is identical to its working copy: a file formatted after it was staged would
+# otherwise pass while the commit carries the unformatted version, and a file edited after
+# staging would fail a commit that is fine. So a difference is a reason to stop and say
+# why, never something to check around. (git lists a staged file that no longer exists
+# in the working tree here as well.)
+drifted=$(git diff --name-only -- $staged)
+if [ -n "$drifted" ]; then
+	echo "Pre-commit: staged files differ from their working copy, so checking them would not be checking the commit:" >&2
+	printf '%s\n' "$drifted" | sed 's/^/  /' >&2
+	echo "Run git add on them (or undo the working-copy change), then commit again." >&2
+	exit 1
+fi
 
 status=0
 

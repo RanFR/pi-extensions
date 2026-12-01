@@ -23,6 +23,19 @@ export function defaultAgentDir() {
 }
 
 /**
+ * Whether `resolvedPath` is the entry file pi discovered for the extension installed as
+ * `<extensionsDir>/<name>/`. Compared on `/`-separated segments: pi builds the path with
+ * path.resolve, so on Windows it comes with backslashes.
+ * @param {string} resolvedPath
+ * @param {string} name Extension folder name.
+ * @param {string} entry The `pi.extensions` entry of the extension's package.json.
+ */
+export function isExtensionEntry(resolvedPath, name, entry) {
+	const suffix = `/${name}/${entry.replace(/^\.\//, "")}`;
+	return resolvedPath.split("\\").join("/").endsWith(suffix);
+}
+
+/**
  * Locate the pi package directory.
  * @param {string | undefined} explicit A directory given with `--pi`, if any.
  * @returns {{ dir: string, version: string, source: "explicit" | "installed-release" | "node_modules", entry: string }}

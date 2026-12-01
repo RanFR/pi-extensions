@@ -37,7 +37,7 @@ const MUST_BE_IGNORED = [
 	"Thumbs.db",
 	".vscode/preferences.local",
 	// Build output and dependencies
-	"dist/pi-extensions-1.1.0.tar.gz",
+	"dist/pi-extensions-1.2.0.tar.gz",
 	"dist/stage/manifest.json",
 	"node_modules/croner/package.json",
 	"extensions/pi-schedule-prompt/node_modules/nanoid/package.json",
@@ -45,6 +45,8 @@ const MUST_BE_IGNORED = [
 	"npm-debug.log",
 	// The extensions' own state, written when pi runs inside this repository
 	".pi/schedule-prompts.json",
+	// What CronStorage writes first and renames over the store; a crash in between leaves it.
+	".pi/schedule-prompts.json.tmp",
 	".pi/schedule-prompts-settings.json",
 	"extensions/pi-batch-runner/examples/tasks.example.md.progress.json",
 	"extensions/pi-batch-runner/examples/tasks.example.md.progress.json.done",

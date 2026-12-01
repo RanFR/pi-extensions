@@ -112,11 +112,6 @@ export function baseName(p: string): string {
 	return p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 }
 
-/** True when the status is final ("ok", "failed", or "skipped"). */
-export function isTerminalStatus(status: TaskStatus): boolean {
-	return status === "ok" || status === "failed" || status === "skipped";
-}
-
 // ============================================================================
 // Narrow context view required by the executor
 //

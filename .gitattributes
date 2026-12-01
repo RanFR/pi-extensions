@@ -1,0 +1,8 @@
+# Every text file is LF in the repository and in every working tree.
+#
+# prettier (endOfLine: lf), the pre-commit hook and `npm run pack` all assume it, but
+# Git for Windows defaults to core.autocrlf=true and the GitHub Windows runners keep that
+# default: without these attributes a checkout there rewrites every text file to CRLF, so
+# `npm run format:check` fails on all of them and a bundle packed on such a machine
+# carries CRLF sources. With `text=auto` git still detects binaries and leaves them alone.
+* text=auto eol=lf

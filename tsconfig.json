@@ -22,5 +22,5 @@
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true
 	},
-	"include": ["extensions/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs"]
+	"include": ["extensions/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs", "vitest.config.ts"]
 }

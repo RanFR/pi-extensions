@@ -66,6 +66,11 @@ function truncate(text: string, max: number): string {
 	return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
+/** A markdown table cell: a pipe in the text would otherwise end the cell. */
+function cell(text: string, max: number): string {
+	return truncate(text.replace(/\|/g, "\\|"), max);
+}
+
 /** Status-bar text while running: `[batch] 任务 3/10 · 标题 · 第1次尝试 · 4m12s`. */
 export function statusText(state: BatchState, now: number): string {
 	const current = state.tasks.find((t) => t.status === "running");
@@ -128,9 +133,9 @@ export function renderReportMarkdown(state: BatchState, endedAt: number): string
 	for (const t of state.tasks) {
 		const dur = t.startedAt && t.endedAt ? formatDuration(t.endedAt - t.startedAt) : "-";
 		const session = t.sessionFile ? `\`${baseName(t.sessionFile)}\`` : "";
-		const err = t.error ? truncate(t.error.replace(/\|/g, "\\|"), 80) : "";
+		const err = t.error ? cell(t.error, 80) : "";
 		out.push(
-			`| ${t.index} | ${MODE_LABEL[t.mode]} | ${truncate(t.title, 40)} | ${STATUS_LABEL[t.status]} | ${t.attempts} | ${dur} | ${session} | ${err} |`,
+			`| ${t.index} | ${MODE_LABEL[t.mode]} | ${cell(t.title, 40)} | ${STATUS_LABEL[t.status]} | ${t.attempts} | ${dur} | ${session} | ${err} |`,
 		);
 	}
 	out.push("");

@@ -10,12 +10,22 @@
 				"useConst": "error"
 			},
 			"suspicious": {
-				"noExplicitAny": "off",
-				"noEmptyInterface": "off",
-				"noControlCharactersInRegex": "off"
+				"noExplicitAny": "error"
 			}
 		}
 	},
+	"overrides": [
+		{
+			"includes": ["**/*.test.ts"],
+			"linter": {
+				"rules": {
+					"suspicious": {
+						"noExplicitAny": "off"
+					}
+				}
+			}
+		}
+	],
 	"formatter": {
 		"enabled": false
 	},

@@ -225,7 +225,7 @@ export class JobsView implements Component {
 		// colored icon inside a dim-wrapped string produces nested ANSI which some
 		// terminals render inconsistently — keeping foreign rows uncolored avoids
 		// that class of issue.
-		const icon = isForeign ? jobStatusIcon(job, false) : jobStatusIcon(job, this.scheduler.isRunning(job.id), this.theme);
+		const icon = jobStatusIcon(job, isForeign ? undefined : this.theme);
 
 		const name = truncate(job.name, NAME_W).padEnd(NAME_W);
 		const sched = truncate(CronScheduler.describeSchedule(job.type, job.schedule), SCHED_W).padEnd(SCHED_W);

@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# The workflow reads the repository and uploads one artifact; it needs nothing else.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request supersedes the run still in flight.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     # The bundle ships to Windows 11, Linux and macOS, so the tests and the pack
@@ -19,8 +28,8 @@ jobs:
         # 22 = engines.node floor (same as pi 1.7), 24 = previous LTS, 26 = current LTS
         node-version: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -32,7 +41,7 @@ jobs:
       - run: node scripts/pack.mjs --pi node_modules/@earendil-works/pi-coding-agent
       # The archives do not depend on the OS or Node version that built them:
       # keep one set, from the cell that has `zip`.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22
         with:
           name: pi-extensions

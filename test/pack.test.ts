@@ -143,17 +143,19 @@ describe("portableProblems / checkPortable", () => {
 			"docs/aux.txt",
 			"trailing.",
 			"less<than.txt",
+			`control\u001fchar.txt`,
 			"bin/addon.node",
 			"Readme.md",
 			"readme.md",
 			"Lib",
 			"lib",
 		]);
-		expect(problems).toHaveLength(7);
+		expect(problems).toHaveLength(8);
 		expect(problems.join("\n")).toContain('ext: "CON" is a reserved device name on Windows');
 		expect(problems.join("\n")).toContain('ext: "docs/aux.txt" is a reserved device name on Windows');
 		expect(problems.join("\n")).toContain('ext: "trailing." ends with a dot or space, which Windows drops');
 		expect(problems.join("\n")).toContain('ext: "less<than.txt" contains a character Windows cannot store');
+		expect(problems.join("\n")).toContain('ext: "control\u001fchar.txt" contains a character Windows cannot store');
 		expect(problems.join("\n")).toContain('ext: native binary "bin/addon.node" cannot ship to another platform');
 		expect(problems.join("\n")).toContain('ext: "readme.md" collides with "Readme.md"');
 		expect(problems.join("\n")).toContain('ext: "lib" collides with "Lib"'); // directories count too
@@ -217,12 +219,12 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 	let copy: string;
 	let stage: string;
 
-	/** Copy what pack reads: extensions/ (with a nested node_modules), scripts/, the root manifest and the license summary. */
+	/** Copy what pack reads: extensions/ (with a nested node_modules), scripts/, the root manifest and both license files. */
 	function copyRepository(): string {
 		const root = tempDir("pi-ext-pack-test-");
 		cpSync(join(repoRoot, "extensions"), join(root, "extensions"), { recursive: true });
 		cpSync(join(repoRoot, "scripts"), join(root, "scripts"), { recursive: true });
-		for (const file of ["package.json", "THIRD_PARTY_LICENSES.md"]) cpSync(join(repoRoot, file), join(root, file));
+		for (const file of ["package.json", "LICENSE", "THIRD_PARTY_LICENSES.md"]) cpSync(join(repoRoot, file), join(root, file));
 		// Runtime dependencies, placed wherever they resolve from in this checkout.
 		for (const folder of readdirSync(join(root, "extensions"))) {
 			const declared = readJson(join(root, "extensions", folder, "package.json")).dependencies ?? {};
@@ -277,8 +279,8 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 			expect(extension.dependencies).toEqual(declared);
 		}
 
-		// Top level: the extensions plus the three root documents, nothing else.
-		expect(filesWithDependencies + 3).toBe(manifest.files);
+		// Top level: the extensions plus the four root documents, nothing else.
+		expect(filesWithDependencies + 4).toBe(manifest.files);
 		expect(manifest.files).toBe(countFiles(stage));
 		expect(ownFiles).toBeLessThan(countFiles(stage));
 		expect(readFileSync(join(stage, "INSTALL.md"), "utf8")).toContain(`共 ${manifest.files} 个文件`);
@@ -286,7 +288,10 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 			tree(stage)
 				.filter((file) => !file.includes("/"))
 				.sort(),
-		).toEqual(["INSTALL.md", "THIRD_PARTY_LICENSES.md", "manifest.json"]);
+		).toEqual(["INSTALL.md", "LICENSE", "THIRD_PARTY_LICENSES.md", "manifest.json"]);
+		// The repository's own license travels with the bundle: THIRD_PARTY_LICENSES.md links
+		// to it, and five of the seven extensions ship no LICENSE of their own.
+		expect(readFileSync(join(stage, "LICENSE"), "utf8")).toBe(readFileSync(join(repoRoot, "LICENSE"), "utf8"));
 
 		// The archive holds exactly the stage.
 		const tarball = join(copy, "dist", `pi-extensions-${manifest.version}.tar.gz`);
@@ -330,7 +335,8 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 		const run = pack();
 		expect(run.status).toBe(1);
 		expect(run.stderr).toContain("pi-schedule-prompt: dependency nanoid resolved to 3.3.20");
-		expect(run.stderr).toContain("package.json declares 5.1.11");
+		const declared = readJson(join(repoRoot, "extensions", "pi-schedule-prompt", "package.json")).dependencies.nanoid;
+		expect(run.stderr).toContain(`package.json declares ${declared}`);
 		// Nothing half-built is left behind for the offline machine.
 		expect(existsSync(join(copy, "dist", "manifest.json"))).toBe(false);
 	});

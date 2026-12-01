@@ -143,6 +143,19 @@ describe("widgetLines", () => {
 });
 
 describe("renderReportMarkdown", () => {
+	it("keeps a table cell a cell when the title or the error contains a pipe", () => {
+		// Regression: only the error column escaped pipes, so a title with one shifted
+		// every cell after it one column to the right.
+		const state = makeState([record(1, "failed", { title: "Fix a | b", error: "x | y" })]);
+		const row = renderReportMarkdown(state, 61_000)
+			.split("\n")
+			.find((line) => line.startsWith("| 1 |"))!;
+		expect(row).toContain("Fix a \\| b");
+		expect(row).toContain("x \\| y");
+		// Nine unescaped pipes, like every other row: the eight cells stayed in place.
+		expect(row.split(/(?<!\\)\|/)).toHaveLength(10);
+	});
+
 	it("has a header, stats, table, and footer", () => {
 		const state = makeState([
 			record(1, "ok", { sessionFile: "/tmp/s1.jsonl" }),

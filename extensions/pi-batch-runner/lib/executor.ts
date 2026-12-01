@@ -97,8 +97,11 @@ function shortError(text: string | undefined, max = 120): string {
 	return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
-/** Fills in default dependencies (now/sleep/bell/sendFailTimeoutMs). */
-function withDefaults(deps: EngineDeps): Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps {
+/** The dependencies once `withDefaults` has filled in now, sleep and bell. */
+type ResolvedDeps = Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps;
+
+/** Fills in default dependencies (now/sleep/bell). */
+function withDefaults(deps: EngineDeps): ResolvedDeps {
 	return {
 		...deps,
 		now: deps.now ?? (() => Date.now()),
@@ -148,7 +151,7 @@ export async function startBatch(deps: EngineDeps, leg: BatchLeg, state: BatchSt
 
 /** Resume: switches to the previous task's session file; falls back to a fresh session on failure. */
 async function startWithSwitch(
-	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
+	d: ResolvedDeps,
 	leg: BatchLeg,
 	state: BatchState,
 	sessionFile: string,
@@ -177,13 +180,7 @@ async function startWithSwitch(
 }
 
 /** Continues in a fresh session (shared by the fallback path and resumes whose first task is "new"). */
-async function startWithFresh(
-	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
-	leg: BatchLeg,
-	state: BatchState,
-	index: number,
-	stop: StopHandle,
-): Promise<void> {
+async function startWithFresh(d: ResolvedDeps, leg: BatchLeg, state: BatchState, index: number, stop: StopHandle): Promise<void> {
 	const res = await leg.ctx.newSession({
 		// Explicit session name (manifest `name:` line); when undefined the
 		// session stays unnamed (no setup is passed for undefined names).
@@ -212,13 +209,7 @@ async function startWithFresh(
  * "Continue" tasks and a first task marked "continue" are sent in the current
  * session directly.
  */
-async function runFrom(
-	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
-	leg: BatchLeg,
-	state: BatchState,
-	startIndex: number,
-	stop: StopHandle,
-): Promise<void> {
+async function runFrom(d: ResolvedDeps, leg: BatchLeg, state: BatchState, startIndex: number, stop: StopHandle): Promise<void> {
 	let i = startIndex;
 	while (i < state.tasks.length) {
 		if (stop.stopFlag === "gentle") break; // Gentle stop: do not advance.
@@ -263,13 +254,7 @@ async function runFrom(
 /** What the caller should do after a task's attempt loop returns. */
 type TaskAction = "advance" | "stop" | "terminate";
 
-async function runTask(
-	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
-	leg: BatchLeg,
-	state: BatchState,
-	i: number,
-	stop: StopHandle,
-): Promise<TaskAction> {
+async function runTask(d: ResolvedDeps, leg: BatchLeg, state: BatchState, i: number, stop: StopHandle): Promise<TaskAction> {
 	const record = state.tasks[i]!;
 	let lastStatusAt = 0;
 
@@ -294,7 +279,7 @@ async function runTask(
 		progress.saveProgress(state);
 		leg.ctx.ui.setStatus("batch", report.statusText(state, d.now()));
 
-		const result = await attemptOnce(d, leg, state, record, () => {
+		const result = await attemptOnce(d, leg, record, () => {
 			const nowMs = d.now();
 			if (nowMs - lastStatusAt >= 5_000) {
 				lastStatusAt = nowMs;
@@ -386,13 +371,7 @@ async function runTask(
 // Single attempt: drain queue → subscribe → send → await settled → judge
 // ============================================================================
 
-async function attemptOnce(
-	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
-	leg: BatchLeg,
-	_state: BatchState,
-	record: TaskRecord,
-	onTick: () => void,
-): Promise<AttemptResult> {
+async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, onTick: () => void): Promise<AttemptResult> {
 	// (0) If queued messages / an unfinished run exist before sending, wait for
 	// them to drain (bounded so we never wait forever).
 	const drainDeadline = d.now() + PENDING_DRAIN_TIMEOUT_MS;
@@ -537,13 +516,7 @@ export function lastAssistantMessage(ctx: BatchContext): { stopReason?: string; 
 // ============================================================================
 
 /** Finalizes a batch: notify + widget + report.md + progress rename + state cleanup. Idempotent. */
-async function finalizeBatch(
-	d: Required<Pick<EngineDeps, "now" | "sleep" | "bell">> & EngineDeps,
-	leg: BatchLeg,
-	state: BatchState,
-	stop: StopHandle,
-	reasonNote?: string,
-): Promise<void> {
+async function finalizeBatch(d: ResolvedDeps, leg: BatchLeg, state: BatchState, stop: StopHandle, reasonNote?: string): Promise<void> {
 	if (stop.finalized) return;
 	stop.finalized = true;
 
