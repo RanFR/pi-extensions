@@ -30,13 +30,14 @@ import * as report from "./report.ts";
 import type { BatchContext, BatchLeg, BatchState, BatchTask, EngineDeps, SettledBus, TaskRecord } from "./types.ts";
 import { DEFAULT_ON_EXHAUST, DEFAULT_RETRIES } from "./types.ts";
 
-// User-facing strings (USAGE, notifications, dialogs) are intentionally in
-// Chinese to match the rest of the product UI.
+// User-facing strings (usage, notifications, dialogs) are in English, like those
+// of the other extensions. Manifest content (titles, prompts) is whatever the
+// user wrote and is passed through untouched.
 const USAGE = [
-	"用法：",
-	"  /batch <清单文件> [--dry-run] [--start N] [--retries N] [--on-exhaust pause|skip|abort]",
-	"  /batch stop [--now]    温和停止 / 立即中止当前任务并停止",
-	"  /batch status          查看批次进度",
+	"Usage:",
+	"  /batch <manifest> [--dry-run] [--start N] [--retries N] [--on-exhaust pause|skip|abort]",
+	"  /batch stop [--now]    stop after the current task / abort it and stop at once",
+	"  /batch status          show the progress of the batch",
 ].join("\n");
 
 /**
@@ -162,7 +163,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	};
 
 	pi.registerCommand("batch", {
-		description: "批处理：顺序执行清单中的提示词任务（/batch <清单.md> [选项] | stop | status）",
+		description: "Run prompt tasks from a manifest sequentially (stop, status: control a run)",
 		getArgumentCompletions: (prefix) => {
 			// Note: pi 1.8.0's getArgumentCompletions(prefix) still provides no
 			// session context, so the listing can only use process.cwd() (in the
@@ -172,8 +173,8 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			const openedQuote = raw.startsWith('"');
 			const p = openedQuote ? raw.slice(1) : raw;
 			const items: { value: string; label: string; description?: string }[] = [];
-			if ("stop".startsWith(p)) items.push({ value: "stop", label: "stop", description: "停止当前批次" });
-			if ("status".startsWith(p)) items.push({ value: "status", label: "status", description: "查看批次进度" });
+			if ("stop".startsWith(p)) items.push({ value: "stop", label: "stop", description: "Stop the running batch" });
+			if ("status".startsWith(p)) items.push({ value: "status", label: "status", description: "Show the progress of the batch" });
 			try {
 				for (const entry of fs.readdirSync(process.cwd(), { withFileTypes: true })) {
 					if (!entry.isFile() || !/\.(md|txt)$/i.test(entry.name)) continue;
@@ -195,7 +196,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			try {
 				await dispatch(args, ctx);
 			} catch (e) {
-				ctx.ui.notify(`/batch 出错：${e instanceof Error ? e.message : String(e)}`, "error");
+				ctx.ui.notify(`/batch failed: ${e instanceof Error ? e.message : String(e)}`, "error");
 			}
 		},
 	});
@@ -235,22 +236,22 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	async function stopBatch(ctx: ExtensionCommandContext, immediately: boolean): Promise<void> {
 		debug(`[cmd] stop requested immediately=${immediately} activeBatch=${activeBatch ? activeBatch.listFile : "null"}`);
 		if (!activeBatch) {
-			ctx.ui.notify("当前没有运行中的批次", "info");
+			ctx.ui.notify("No batch is running", "info");
 			return;
 		}
 		if (immediately) {
 			activeBatch.stop.stopFlag = "now";
-			ctx.ui.notify("正在中止当前任务并停止批次…", "warning");
+			ctx.ui.notify("Aborting the current task and stopping the batch...", "warning");
 			debug("[cmd] stopFlag=now");
 			try {
 				ctx.abort();
 			} catch (e) {
-				ctx.ui.notify(`中止失败：${e instanceof Error ? e.message : String(e)}`, "error");
+				ctx.ui.notify(`Could not abort: ${e instanceof Error ? e.message : String(e)}`, "error");
 			}
 		} else {
 			activeBatch.stop.stopFlag = "gentle";
 			debug("[cmd] stopFlag=gentle");
-			ctx.ui.notify("将在当前任务自然结束后停止批次（不再推进后续任务）…", "info");
+			ctx.ui.notify("The batch stops once the current task ends; no further task will start...", "info");
 		}
 	}
 
@@ -262,7 +263,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		const listFile = activeBatch?.listFile;
 		const state = listFile ? progress.loadProgress(listFile) : findLatestProgress(ctx);
 		if (!state) {
-			ctx.ui.notify("当前没有正在运行或未完成的批次", "info");
+			ctx.ui.notify("No batch is running or left unfinished", "info");
 			return;
 		}
 		ctx.ui.notify(report.summaryLine(state), "info");
@@ -304,17 +305,17 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	async function startBatchCommand(tokens: string[], ctx: ExtensionCommandContext): Promise<void> {
 		// Pre-flight checks.
 		if (ctx.mode !== "tui") {
-			const msg = "/batch 仅支持 TUI 交互模式（print/rpc/json 模式没有交互 UI）";
+			const msg = "/batch needs the interactive TUI mode (print/rpc/json modes have no interactive UI)";
 			ctx.ui.notify(msg, "error"); // Modes with a UI (rpc) go through notify.
 			if (!ctx.hasUI) console.error(msg); // notify is a no-op in print/json; fall back to stderr.
 			return;
 		}
 		if (activeBatch) {
-			ctx.ui.notify("已有批处理在运行：/batch status 查看进度，/batch stop [--now] 停止后再启动", "error");
+			ctx.ui.notify("A batch is already running: see /batch status, and stop it with /batch stop [--now] before starting another", "error");
 			return;
 		}
 		if (!ctx.isIdle()) {
-			ctx.ui.notify("智能体正在运行，请等待空闲后再启动批处理", "error");
+			ctx.ui.notify("The agent is running; wait until it is idle before starting a batch", "error");
 			return;
 		}
 
@@ -333,13 +334,13 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			} else if (tok === "--start" || tok === "--retries" || tok === "--on-exhaust") {
 				const value = tokens[++k];
 				if (value === undefined) {
-					ctx.ui.notify(`缺少 ${tok} 的参数值\n${USAGE}`, "error");
+					ctx.ui.notify(`${tok} needs a value\n${USAGE}`, "error");
 					return;
 				}
 				if (tok === "--start") {
 					const n = wholeNumber(value);
 					if (n === undefined || n < 1) {
-						ctx.ui.notify(`--start 需要 ≥ 1 的整数，收到：${value}`, "error");
+						ctx.ui.notify(`--start needs a whole number ≥ 1, got: ${value}`, "error");
 						return;
 					}
 					config.startAt = n;
@@ -347,38 +348,38 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 				} else if (tok === "--retries") {
 					const n = wholeNumber(value);
 					if (n === undefined) {
-						ctx.ui.notify(`--retries 需要 ≥ 0 的整数，收到：${value}`, "error");
+						ctx.ui.notify(`--retries needs a whole number ≥ 0, got: ${value}`, "error");
 						return;
 					}
 					config.retries = n;
 					retriesExplicit = true;
 				} else {
 					if (value !== "pause" && value !== "skip" && value !== "abort") {
-						ctx.ui.notify(`--on-exhaust 只支持 pause|skip|abort，收到：${value}`, "error");
+						ctx.ui.notify(`--on-exhaust takes pause, skip or abort only, got: ${value}`, "error");
 						return;
 					}
 					config.onExhaust = value;
 					onExhaustExplicit = true;
 				}
 			} else if (tok.startsWith("--")) {
-				ctx.ui.notify(`未知选项：${tok}\n${USAGE}`, "error");
+				ctx.ui.notify(`Unknown option: ${tok}\n${USAGE}`, "error");
 				return;
 			} else if (fileArg === undefined) {
 				fileArg = tok;
 			} else {
-				ctx.ui.notify(`多余参数：${tok}（路径含空格请用引号包裹）\n${USAGE}`, "error");
+				ctx.ui.notify(`Unexpected argument: ${tok} (quote a path that contains spaces)\n${USAGE}`, "error");
 				return;
 			}
 		}
 		if (!fileArg) {
-			ctx.ui.notify(`缺少清单文件参数\n${USAGE}`, "error");
+			ctx.ui.notify(`Missing the manifest file\n${USAGE}`, "error");
 			return;
 		}
 
 		// Read the manifest.
 		const listFile = path.resolve(ctx.cwd, fileArg);
 		if (!fs.existsSync(listFile)) {
-			ctx.ui.notify(`清单文件不存在：${listFile}`, "error");
+			ctx.ui.notify(`Manifest not found: ${listFile}`, "error");
 			return;
 		}
 		let tasks: BatchTask[];
@@ -387,7 +388,9 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			tasks = parseManifest(content);
 		} catch (e) {
 			const msg =
-				e instanceof ManifestParseError ? `清单解析失败：${e.message}` : `读取清单失败：${e instanceof Error ? e.message : String(e)}`;
+				e instanceof ManifestParseError
+					? `Could not parse the manifest: ${e.message}`
+					: `Could not read the manifest: ${e instanceof Error ? e.message : String(e)}`;
 			ctx.ui.notify(msg, "error");
 			return;
 		}
@@ -395,7 +398,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		// --start bounds check: dry-run preview must fail too (otherwise the
 		// preview would show all tasks and mislead the user).
 		if (config.startAt > tasks.length) {
-			ctx.ui.notify(`--start ${config.startAt} 超出任务总数（${tasks.length}）`, "error");
+			ctx.ui.notify(`--start ${config.startAt} is beyond the ${tasks.length} tasks of the manifest`, "error");
 			return;
 		}
 
@@ -412,16 +415,23 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		if (saved) {
 			const firstOpen = saved.tasks.find((t) => t.status === "pending" || t.status === "running");
 			if (firstOpen) {
-				const choice = await ctx.ui.select("检测到未完成的批次", ["从断点继续", "从头重新开始", "取消"]);
-				if (choice === "取消" || choice === undefined) {
-					ctx.ui.notify("已取消", "info");
+				const choice = await ctx.ui.select("An unfinished batch was found", [
+					"Resume from where it stopped",
+					"Start over from the beginning",
+					"Cancel",
+				]);
+				if (choice === "Cancel" || choice === undefined) {
+					ctx.ui.notify("Cancelled", "info");
 					return;
 				}
-				if (choice === "从断点继续") {
+				if (choice === "Resume from where it stopped") {
 					// The manifest was re-parsed: merge prompt/title/mode from the
 					// manifest (authoritative) while keeping status from the file.
 					if (saved.tasks.length !== tasks.length) {
-						ctx.ui.notify("清单任务数与断点进度不一致（清单可能已修改），请选择「从头重新开始」", "error");
+						ctx.ui.notify(
+							"The manifest has a different number of tasks than the saved progress (was it edited?); start over from the beginning instead",
+							"error",
+						);
 						return;
 					}
 					// Options explicitly passed on this command line override the old
@@ -431,14 +441,14 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 					const overrides: string[] = [];
 					if (retriesExplicit) {
 						saved.retries = config.retries;
-						overrides.push(`--retries=${config.retries} 已覆盖上次配置`);
+						overrides.push(`--retries=${config.retries} overrides the saved setting`);
 					}
 					if (onExhaustExplicit) {
 						saved.onExhaust = config.onExhaust;
-						overrides.push(`--on-exhaust=${config.onExhaust} 已覆盖上次配置`);
+						overrides.push(`--on-exhaust=${config.onExhaust} overrides the saved setting`);
 					}
-					if (startExplicit) overrides.push("--start 已忽略（续跑起点由断点决定，从头重新开始时可用）");
-					if (overrides.length > 0) ctx.ui.notify(`断点续跑：${overrides.join("；")}`, "info");
+					if (startExplicit) overrides.push("--start ignored (a resume starts at the breakpoint; --start applies when starting over)");
+					if (overrides.length > 0) ctx.ui.notify(`Resuming: ${overrides.join("; ")}`, "info");
 					const resumed = resumePlan(saved, firstOpen.index - 1);
 					if (resumed.notify) ctx.ui.notify(resumed.notify, "warning");
 					state = {
@@ -481,7 +491,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 					prompt: t.prompt,
 					status: k + 1 < config.startAt ? "skipped" : "pending",
 					attempts: 0,
-					error: k + 1 < config.startAt ? `--start ${config.startAt} 跳过` : undefined,
+					error: k + 1 < config.startAt ? `skipped by --start ${config.startAt}` : undefined,
 				})),
 			};
 			startPoint = { kind: "direct", index: config.startAt - 1 };
@@ -526,21 +536,21 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		}
 		return {
 			startPoint: { kind: "fresh", index: openIndex },
-			notify: `任务 ${record.index} 的前置会话文件不可用，该任务及后续「继续」链将改用新会话执行`,
+			notify: `The session that task ${record.index} continues from is gone; it and the rest of the "continue" chain run in fresh sessions`,
 		};
 	}
 
 	/** dry-run preview. */
 	function previewTasks(ctx: ExtensionCommandContext, listFile: string, tasks: ReturnType<typeof parseManifest>, startAt: number): void {
 		const lines: string[] = [];
-		lines.push(`── 批处理预览 · ${path.basename(listFile)} · 共 ${tasks.length} 个任务${startAt > 1 ? ` · 从第 ${startAt} 条开始` : ""}`);
+		lines.push(`── Batch preview · ${path.basename(listFile)} · ${tasks.length} tasks${startAt > 1 ? ` · starting at ${startAt}` : ""}`);
 		for (const t of tasks) {
-			const skipNote = t.index < startAt ? "（--start 跳过）" : "";
-			const nameNote = t.name ? ` · 会话名: ${t.name}` : "";
+			const skipNote = t.index < startAt ? " (skipped by --start)" : "";
+			const nameNote = t.name ? ` · session name: ${t.name}` : "";
 			lines.push(`${statusIcon(t.mode)} ${String(t.index).padStart(2, " ")} ${t.title}${skipNote}${nameNote}`);
 		}
 		ctx.ui.setWidget("batch-summary", lines);
-		ctx.ui.notify(`预览模式：共 ${tasks.length} 个任务，未执行。去掉 --dry-run 以运行。`, "info");
+		ctx.ui.notify(`Dry run: ${tasks.length} tasks listed, none executed. Drop --dry-run to run them.`, "info");
 	}
 
 	function statusIcon(mode: "new" | "continue"): string {

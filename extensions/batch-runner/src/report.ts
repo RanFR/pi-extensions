@@ -2,7 +2,7 @@
  * Summary rendering: status-bar text, summary widget, and report.md.
  *
  * String literals below (status labels, report sections) are user-facing
- * output and intentionally stay in Chinese to match the rest of the UI.
+ * output: in English, like the notifications and dialogs.
  */
 
 import { baseName, type BatchState, type TaskRecord } from "./types.ts";
@@ -49,16 +49,17 @@ const STATUS_ICON: Record<TaskRecord["status"], string> = {
 };
 
 const STATUS_LABEL: Record<TaskRecord["status"], string> = {
-	pending: "未执行",
-	running: "进行中",
-	ok: "成功",
-	failed: "失败",
-	skipped: "跳过",
+	pending: "Pending",
+	running: "Running",
+	ok: "OK",
+	failed: "Failed",
+	skipped: "Skipped",
 };
 
+/** The manifest's own words for the two modes, so a report reads like its manifest. */
 const MODE_LABEL: Record<TaskRecord["mode"], string> = {
-	new: "新会话",
-	continue: "继续",
+	new: "new",
+	continue: "continue",
 };
 
 function truncate(text: string, max: number): string {
@@ -71,39 +72,39 @@ function cell(text: string, max: number): string {
 	return truncate(text.replace(/\|/g, "\\|"), max);
 }
 
-/** Status-bar text while running: `[batch] 任务 3/10 · 标题 · 第1次尝试 · 4m12s`. */
+/** Status-bar text: `[batch] Task 3/10 · title · attempt 2 · 4m12s` while a task runs, `[batch] title · 8/10 done` between tasks. */
 export function statusText(state: BatchState, now: number): string {
 	const current = state.tasks.find((t) => t.status === "running");
 	if (!current) {
 		const counts = countTasks(state);
-		return `[batch] ${state.batchTitle} · 完成 ${counts.ok + counts.failed + counts.skipped}/${counts.total}`;
+		return `[batch] ${state.batchTitle} · ${counts.ok + counts.failed + counts.skipped}/${counts.total} done`;
 	}
 	const elapsed = current.startedAt ? formatDuration(now - current.startedAt) : "-";
-	return `[batch] 任务 ${current.index}/${state.tasks.length} · ${truncate(current.title, 24)} · 第${current.attempts}次尝试 · ${elapsed}`;
+	return `[batch] Task ${current.index}/${state.tasks.length} · ${truncate(current.title, 24)} · attempt ${current.attempts} · ${elapsed}`;
 }
 
-/** One-line summary for the completion notification. */
+/** One-line summary: `Batch "list": 2 ok / 1 failed`, for the completion notification and `/batch status`. */
 export function summaryLine(state: BatchState): string {
 	const c = countTasks(state);
-	const parts = [`成功 ${c.ok}`];
-	if (c.failed > 0) parts.push(`失败 ${c.failed}`);
-	if (c.skipped > 0) parts.push(`跳过 ${c.skipped}`);
-	if (c.pending > 0) parts.push(`未执行 ${c.pending}`);
-	return `批次「${state.batchTitle}」结束：${parts.join(" / ")}`;
+	const parts = [`${c.ok} ok`];
+	if (c.failed > 0) parts.push(`${c.failed} failed`);
+	if (c.skipped > 0) parts.push(`${c.skipped} skipped`);
+	if (c.pending > 0) parts.push(`${c.pending} pending`);
+	return `Batch "${state.batchTitle}": ${parts.join(" / ")}`;
 }
 
 /** Persistent widget lines shown above the editor. */
 export function widgetLines(state: BatchState, now: number): string[] {
 	const lines: string[] = [];
-	lines.push(`── 批处理 · ${state.batchTitle} · ${summaryLine(state)}`);
+	lines.push(`── ${summaryLine(state)}`);
 	const max = 30;
 	for (const t of state.tasks) {
 		let extra = "";
 		if (t.status === "running") {
-			extra = ` 第${t.attempts}次尝试 · ${t.startedAt ? formatDuration(now - t.startedAt) : "-"}`;
+			extra = ` · attempt ${t.attempts} · ${t.startedAt ? formatDuration(now - t.startedAt) : "-"}`;
 		} else if (t.status === "ok" || t.status === "failed") {
 			const dur = t.startedAt && t.endedAt ? formatDuration(t.endedAt - t.startedAt) : "-";
-			extra = ` ${t.attempts}次 · ${dur}`;
+			extra = ` · ${t.attempts} attempt${t.attempts === 1 ? "" : "s"} · ${dur}`;
 		}
 		if (t.error) extra += ` · ${truncate(t.error, 40)}`;
 		const sessionName = t.sessionFile ? truncate(baseName(t.sessionFile), 18) : "";
@@ -119,16 +120,16 @@ export function widgetLines(state: BatchState, now: number): string[] {
 export function renderReportMarkdown(state: BatchState, endedAt: number): string {
 	const c = countTasks(state);
 	const out: string[] = [];
-	out.push(`# 批处理报告 · ${state.batchTitle}`);
+	out.push(`# Batch report · ${state.batchTitle}`);
 	out.push("");
-	out.push(`- 清单文件：\`${state.listFile}\``);
-	out.push(`- 开始时间：${new Date(state.startedAt).toLocaleString()}`);
-	out.push(`- 结束时间：${new Date(endedAt).toLocaleString()}`);
-	out.push(`- 总耗时：${formatDuration(endedAt - state.startedAt)}`);
-	out.push(`- 重试次数：${state.retries} · 耗尽行为：${state.onExhaust}`);
-	out.push(`- 结果：成功 ${c.ok} / 失败 ${c.failed} / 跳过 ${c.skipped}${c.pending > 0 ? ` / 未执行 ${c.pending}` : ""}（共 ${c.total}）`);
+	out.push(`- Manifest: \`${state.listFile}\``);
+	out.push(`- Started: ${new Date(state.startedAt).toLocaleString()}`);
+	out.push(`- Finished: ${new Date(endedAt).toLocaleString()}`);
+	out.push(`- Duration: ${formatDuration(endedAt - state.startedAt)}`);
+	out.push(`- Retries: ${state.retries} · When they run out: ${state.onExhaust}`);
+	out.push(`- Results: ${c.ok} ok / ${c.failed} failed / ${c.skipped} skipped${c.pending > 0 ? ` / ${c.pending} pending` : ""} (${c.total} tasks)`);
 	out.push("");
-	out.push("| # | 模式 | 任务 | 状态 | 尝试 | 耗时 | 会话文件 | 错误 |");
+	out.push("| # | Mode | Task | Status | Attempts | Duration | Session file | Error |");
 	out.push("|---|------|------|------|------|------|----------|------|");
 	for (const t of state.tasks) {
 		const dur = t.startedAt && t.endedAt ? formatDuration(t.endedAt - t.startedAt) : "-";
@@ -139,6 +140,6 @@ export function renderReportMarkdown(state: BatchState, endedAt: number): string
 		);
 	}
 	out.push("");
-	out.push("> 由 batch-runner 扩展生成");
+	out.push("> Generated by the batch-runner extension");
 	return out.join("\n");
 }

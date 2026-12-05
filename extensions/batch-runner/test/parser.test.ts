@@ -88,13 +88,13 @@ describe("parseManifest", () => {
 
 	it("throws when the name: value is empty", () => {
 		expect(() => parseManifest("---\n[new]\nname:   \n标题\n正文\n")).toThrow(ManifestParseError);
-		expect(() => parseManifest("---\n[new]\nname:\n标题\n正文\n")).toThrow(/name 字段值不能为空/);
+		expect(() => parseManifest("---\n[new]\nname:\n标题\n正文\n")).toThrow(/name field cannot be empty/);
 	});
 
 	it('throws when a "continue" task carries name: (message includes the task index)', () => {
 		const run = () => parseManifest("---\n任务一\n正文一\n---\n[continue]\nname: x\n标题\n正文二\n");
 		expect(run).toThrow(ManifestParseError);
-		expect(run).toThrow(/任务 2：name 字段仅对「新会话」任务有效/);
+		expect(run).toThrow(/Task 2: the name field applies to \[new\] tasks only/);
 	});
 
 	it("repeated name: lines — the last one wins", () => {
@@ -121,7 +121,7 @@ describe("parseManifest", () => {
 	});
 
 	it("throws for a bare marker with no content at all (empty prompt)", () => {
-		expect(() => parseManifest("---\n[new]\n---\n任务\n正文\n")).toThrow(/提示词正文为空/);
+		expect(() => parseManifest("---\n[new]\n---\n任务\n正文\n")).toThrow(/has an empty prompt/);
 	});
 
 	it("separators allow surrounding whitespace", () => {

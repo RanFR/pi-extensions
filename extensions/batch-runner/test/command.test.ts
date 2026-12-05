@@ -290,7 +290,7 @@ describe("command layer: routing and no-batch guards", () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("", ctx);
 		expect(lastNotify(world).type).toBe("info");
-		expect(lastNotify(world).message).toContain("用法");
+		expect(lastNotify(world).message).toContain("Usage:");
 		expect(lastNotify(world).message).toContain("--dry-run");
 	});
 
@@ -303,25 +303,25 @@ describe("command layer: routing and no-batch guards", () => {
 		expect(vi.mocked(debug)).toHaveBeenCalledWith('[cmd] dispatch args="" mode=tui activeBatch=null');
 	});
 
-	it("stop (no running batch) → 当前没有运行中的批次", async () => {
+	it("stop (no running batch) → No batch is running", async () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("stop", ctx);
-		expect(lastNotify(world).message).toBe("当前没有运行中的批次");
+		expect(lastNotify(world).message).toBe("No batch is running");
 	});
 
-	it("status (no progress file) → 当前没有正在运行或未完成的批次", async () => {
+	it("status (no progress file) → No batch is running or left unfinished", async () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("status", ctx);
-		expect(lastNotify(world).message).toBe("当前没有正在运行或未完成的批次");
+		expect(lastNotify(world).message).toBe("No batch is running or left unfinished");
 	});
 
 	it("status (progress file in cwd) → summary notify + widget", async () => {
 		const { world, cmd, ctx } = await setup();
 		writeProgress(world, [savedTask(1, "new", "ok"), savedTask(2, "continue", "pending")]);
 		await cmd.handler("status", ctx);
-		expect(lastNotify(world).message).toBe("批次「list」结束：成功 1 / 未执行 1");
+		expect(lastNotify(world).message).toBe('Batch "list": 1 ok / 1 pending');
 		const widget = world.widgets.at(-1)!;
-		expect(widget?.[0]).toContain("── 批处理 · list ·");
+		expect(widget?.[0]).toContain('── Batch "list":');
 	});
 
 	it("status (multiple progress files in cwd) → picks the newest mtime, readdir order irrelevant", async () => {
@@ -346,7 +346,7 @@ describe("command layer: routing and no-batch guards", () => {
 
 		await cmd.handler("status", ctx);
 
-		expect(lastNotify(world).message).toContain("「other」");
+		expect(lastNotify(world).message).toContain('"other"');
 	});
 });
 
@@ -356,26 +356,26 @@ describe("command layer: routing and no-batch guards", () => {
 
 describe("command layer: argument validation (zero side effects)", () => {
 	const cases: Array<[string, string]> = [
-		["list.md --foo", "未知选项：--foo"],
-		["--dry-run", "缺少清单文件参数"],
-		["list.md --start", "缺少 --start 的参数值"],
-		["list.md --retries", "缺少 --retries 的参数值"],
-		["list.md --on-exhaust", "缺少 --on-exhaust 的参数值"],
-		["list.md --start 0", "--start 需要 ≥ 1 的整数"],
-		["list.md --start abc", "--start 需要 ≥ 1 的整数"],
-		["list.md --start -1", "--start 需要 ≥ 1 的整数"],
+		["list.md --foo", "Unknown option: --foo"],
+		["--dry-run", "Missing the manifest file"],
+		["list.md --start", "--start needs a value"],
+		["list.md --retries", "--retries needs a value"],
+		["list.md --on-exhaust", "--on-exhaust needs a value"],
+		["list.md --start 0", "--start needs a whole number ≥ 1"],
+		["list.md --start abc", "--start needs a whole number ≥ 1"],
+		["list.md --start -1", "--start needs a whole number ≥ 1"],
 		// Regression: parseInt used to turn these into 1 and start the batch there.
-		["list.md --start 1.5", "--start 需要 ≥ 1 的整数"],
-		["list.md --start +2", "--start 需要 ≥ 1 的整数"],
-		["list.md --start 1e1", "--start 需要 ≥ 1 的整数"],
-		["list.md --retries -1", "--retries 需要 ≥ 0 的整数"],
-		["list.md --retries abc", "--retries 需要 ≥ 0 的整数"],
-		["list.md --retries 2.9", "--retries 需要 ≥ 0 的整数"],
-		["list.md --retries 1e3", "--retries 需要 ≥ 0 的整数"],
-		["list.md --on-exhaust bang", "--on-exhaust 只支持 pause|skip|abort"],
-		["list.md extra.md", "多余参数"],
-		["nope.md", "清单文件不存在"],
-		["list.md --dry-run --start 5", "超出任务总数"],
+		["list.md --start 1.5", "--start needs a whole number ≥ 1"],
+		["list.md --start +2", "--start needs a whole number ≥ 1"],
+		["list.md --start 1e1", "--start needs a whole number ≥ 1"],
+		["list.md --retries -1", "--retries needs a whole number ≥ 0"],
+		["list.md --retries abc", "--retries needs a whole number ≥ 0"],
+		["list.md --retries 2.9", "--retries needs a whole number ≥ 0"],
+		["list.md --retries 1e3", "--retries needs a whole number ≥ 0"],
+		["list.md --on-exhaust bang", "--on-exhaust takes pause, skip or abort only"],
+		["list.md extra.md", "Unexpected argument"],
+		["nope.md", "Manifest not found"],
+		["list.md --dry-run --start 5", "is beyond the"],
 	];
 
 	for (const [args, expected] of cases) {
@@ -392,7 +392,7 @@ describe("command layer: argument validation (zero side effects)", () => {
 	it("--start beyond the task count", async () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("list.md --start 5", ctx);
-		expect(lastNotify(world).message).toBe("--start 5 超出任务总数（2）");
+		expect(lastNotify(world).message).toBe("--start 5 is beyond the 2 tasks of the manifest");
 		expect(world.sent).toHaveLength(0);
 	});
 });
@@ -426,10 +426,10 @@ describe("command layer: pi @ file-mention compatibility", () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("@list.md --dry-run", ctx);
 		expect(world.sent).toHaveLength(0);
-		expect(world.widgets.at(-1)?.[0]).toContain("批处理预览");
+		expect(world.widgets.at(-1)?.[0]).toContain("Batch preview");
 	});
 
-	it("@nope.md → 清单文件不存在, error cites the normalized (bare) path", async () => {
+	it("@nope.md → Manifest not found, error cites the normalized (bare) path", async () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("@nope.md", ctx);
 		expect(lastNotify(world).type).toBe("error");
@@ -449,7 +449,7 @@ describe("command layer: pre-flight rejections", () => {
 		const { world, cmd, ctx } = await setup({ mode: "print", hasUI: false });
 		await cmd.handler("list.md", ctx);
 		expect(lastNotify(world).type).toBe("error");
-		expect(lastNotify(world).message).toContain("仅支持 TUI");
+		expect(lastNotify(world).message).toContain("TUI mode");
 		expect(spy).toHaveBeenCalledTimes(1);
 	});
 
@@ -458,14 +458,14 @@ describe("command layer: pre-flight rejections", () => {
 		const { world, cmd, ctx } = await setup({ mode: "rpc", hasUI: true });
 		await cmd.handler("list.md", ctx);
 		expect(lastNotify(world).type).toBe("error");
-		expect(lastNotify(world).message).toContain("仅支持 TUI");
+		expect(lastNotify(world).message).toContain("TUI mode");
 		expect(spy).not.toHaveBeenCalled();
 	});
 
 	it("agent busy (not idle) → refuses to start", async () => {
 		const { world, cmd, ctx } = await setup({ isIdle: false });
 		await cmd.handler("list.md", ctx);
-		expect(lastNotify(world).message).toBe("智能体正在运行，请等待空闲后再启动批处理");
+		expect(lastNotify(world).message).toBe("The agent is running; wait until it is idle before starting a batch");
 		expect(world.sent).toHaveLength(0);
 	});
 });
@@ -475,20 +475,20 @@ describe("command layer: pre-flight rejections", () => {
 // ============================================================================
 
 describe("command layer: manifest read errors", () => {
-	it("path is a directory → 读取清单失败", async () => {
+	it("path is a directory → Could not read the manifest", async () => {
 		const { world, cmd, ctx } = await setup();
 		fs.mkdirSync(path.join(world.tmp, "dir.md"));
 		await cmd.handler("dir.md", ctx);
 		expect(lastNotify(world).type).toBe("error");
-		expect(lastNotify(world).message).toContain("读取清单失败");
+		expect(lastNotify(world).message).toContain("Could not read the manifest");
 		expect(world.sent).toHaveLength(0);
 	});
 
-	it("manifest without separators → 清单解析失败", async () => {
+	it("manifest without separators → Could not parse the manifest", async () => {
 		const { world, cmd, ctx } = await setup();
 		writeManifest(world, "broken.md", "只有说明\n没有任务\n");
 		await cmd.handler("broken.md", ctx);
-		expect(lastNotify(world).message).toContain("清单解析失败");
+		expect(lastNotify(world).message).toContain("Could not parse the manifest");
 		expect(world.sent).toHaveLength(0);
 	});
 });
@@ -519,12 +519,12 @@ describe("command layer: dry-run preview", () => {
 		await cmd.handler("list.md --dry-run", ctx);
 
 		const widget = world.widgets.at(-1)!;
-		expect(widget[0]).toContain("批处理预览 · list.md · 共 3 个任务");
+		expect(widget[0]).toContain("Batch preview · list.md · 3 tasks");
 		expect(widget[1]).toBe("[new]  1 任务一");
 		expect(widget[2]).toContain("[continue]");
 		expect(widget[2]).toContain("任务二");
-		expect(widget[3]).toContain("会话名: 专项");
-		expect(lastNotify(world).message).toContain("预览模式：共 3 个任务，未执行");
+		expect(widget[3]).toContain("session name: 专项");
+		expect(lastNotify(world).message).toContain("Dry run: 3 tasks listed, none executed");
 		expect(world.sent).toHaveLength(0);
 		expect(fs.existsSync(progressPath(world))).toBe(false);
 	});
@@ -535,8 +535,8 @@ describe("command layer: dry-run preview", () => {
 		await cmd.handler("list.md --dry-run --start 2", ctx);
 
 		const widget = world.widgets.at(-1)!;
-		expect(widget[0]).toContain("从第 2 条开始");
-		expect(widget[1]).toContain("（--start 跳过）");
+		expect(widget[0]).toContain("starting at 2");
+		expect(widget[1]).toContain("(skipped by --start)");
 		expect(world.sent).toHaveLength(0);
 	});
 
@@ -545,7 +545,7 @@ describe("command layer: dry-run preview", () => {
 		writeManifest(world, "my tasks.md", TWO_CONTINUE);
 		await cmd.handler('"my tasks.md" --dry-run', ctx);
 		const widget = world.widgets.at(-1)!;
-		expect(widget[0]).toContain("批处理预览 · my tasks.md · 共 2 个任务");
+		expect(widget[0]).toContain("Batch preview · my tasks.md · 2 tasks");
 	});
 });
 
@@ -612,7 +612,7 @@ describe("command layer: normal execution and artifacts", () => {
 		expect(done.tasks.map((t: any) => t.status)).toEqual(["ok", "ok"]);
 		expect(world.statuses.at(-1)).toBeUndefined();
 		const summary = world.notifies.at(-1)!;
-		expect(summary.message).toBe("批次「list」结束：成功 2");
+		expect(summary.message).toBe('Batch "list": 2 ok');
 		expect(summary.type).toBe("info");
 	});
 
@@ -622,7 +622,7 @@ describe("command layer: normal execution and artifacts", () => {
 		await cmd.handler("list.md --start 2", ctx);
 
 		const done = readDone(world);
-		expect(done.tasks[0]).toMatchObject({ status: "skipped", error: "--start 2 跳过" });
+		expect(done.tasks[0]).toMatchObject({ status: "skipped", error: "skipped by --start 2" });
 		expect(done.tasks.map((t: any) => t.status)).toEqual(["skipped", "ok", "ok"]);
 		expect(world.sent.map((s) => s.content)).toEqual(["正文二", "正文三"]);
 	});
@@ -666,18 +666,18 @@ describe("command layer: normal execution and artifacts", () => {
 
 describe("command layer: resume from breakpoint", () => {
 	it("choosing cancel → cancelled, zero sends, progress untouched", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["取消"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Cancel"] });
 		writeProgress(world, [savedTask(1, "new", "ok"), savedTask(2, "continue", "pending")]);
 		await cmd.handler("list.md", ctx);
 
-		expect(lastNotify(world).message).toBe("已取消");
+		expect(lastNotify(world).message).toBe("Cancelled");
 		expect(world.sent).toHaveLength(0);
 		expect(fs.existsSync(progressPath(world))).toBe(true);
 		expect(fs.existsSync(donePath(world))).toBe(false);
 	});
 
 	it("choosing restart → old .done backed up as .bak, all tasks rerun", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从头重新开始"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Start over from the beginning"] });
 		fs.writeFileSync(donePath(world), "old", "utf-8");
 		writeProgress(world, [savedTask(1, "new", "ok"), savedTask(2, "continue", "pending")]);
 		await cmd.handler("list.md", ctx);
@@ -688,17 +688,17 @@ describe("command layer: resume from breakpoint", () => {
 	});
 
 	it("choosing resume but task counts mismatch → error, nothing executes", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		writeProgress(world, [savedTask(1, "new", "ok"), savedTask(2, "continue", "ok"), savedTask(3, "continue", "pending")]);
 		await cmd.handler("list.md", ctx);
 
 		expect(lastNotify(world).type).toBe("error");
-		expect(lastNotify(world).message).toContain("清单任务数与断点进度不一致");
+		expect(lastNotify(world).message).toContain("different number of tasks than the saved progress");
 		expect(world.sent).toHaveLength(0);
 	});
 
 	it('breakpoint on a "new" task → continues directly from that task', async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		writeManifest(world, "list.md", "---\n[new] 任务一\n正文一\n---\n[new] 任务二\n正文二\n");
 		writeProgress(world, [savedTask(1, "new", "ok"), savedTask(2, "new", "pending")]);
 		await cmd.handler("list.md", ctx);
@@ -710,7 +710,7 @@ describe("command layer: resume from breakpoint", () => {
 	});
 
 	it('breakpoint on a "continue" task with the previous session file present → switchSession restores it', async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		const prevSession = path.join(world.tmp, "prev.jsonl");
 		fs.writeFileSync(prevSession, "{}", "utf-8");
 		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "pending")]);
@@ -723,21 +723,21 @@ describe("command layer: resume from breakpoint", () => {
 	});
 
 	it("previous session file missing → warning and fallback to a fresh session", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		writeProgress(world, [
 			savedTask(1, "new", "ok", { sessionFile: path.join(world.tmp, "missing.jsonl") }),
 			savedTask(2, "continue", "pending"),
 		]);
 		await cmd.handler("list.md", ctx);
 
-		const warning = world.notifies.find((n) => n.type === "warning" && n.message.includes("前置会话文件不可用"));
+		const warning = world.notifies.find((n) => n.type === "warning" && n.message.includes("continues from is gone"));
 		expect(warning).toBeTruthy();
 		expect(world.newSessionCalls).toHaveLength(1);
 		expect(readDone(world).tasks[1]!.status).toBe("ok");
 	});
 
 	it("breakpoint task left running → resets then succeeds; counters reset on first start (pinned)", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		const prevSession = path.join(world.tmp, "prev.jsonl");
 		fs.writeFileSync(prevSession, "{}", "utf-8");
 		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "running", { attempts: 2 })]);
@@ -747,7 +747,7 @@ describe("command layer: resume from breakpoint", () => {
 	});
 
 	it("explicit --retries/--on-exhaust on resume override the saved config and say so", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		const prevSession = path.join(world.tmp, "prev.jsonl");
 		fs.writeFileSync(prevSession, "{}", "utf-8");
 		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "pending")], {
@@ -758,12 +758,12 @@ describe("command layer: resume from breakpoint", () => {
 
 		expect(readDone(world).retries).toBe(0);
 		expect(readDone(world).onExhaust).toBe("skip");
-		expect(world.notifies.some((n) => n.message.includes("断点续跑") && n.message.includes("--retries=0"))).toBe(true);
+		expect(world.notifies.some((n) => n.message.includes("Resuming:") && n.message.includes("--retries=0"))).toBe(true);
 		expect(world.notifies.some((n) => n.message.includes("--on-exhaust=skip"))).toBe(true);
 	});
 
 	it("resume without explicit options keeps the saved config (no silent fallback to defaults, no notice)", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		const prevSession = path.join(world.tmp, "prev.jsonl");
 		fs.writeFileSync(prevSession, "{}", "utf-8");
 		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "pending")], {
@@ -774,17 +774,17 @@ describe("command layer: resume from breakpoint", () => {
 
 		expect(readDone(world).retries).toBe(5);
 		expect(readDone(world).onExhaust).toBe("abort");
-		expect(world.notifies.some((n) => n.message.includes("断点续跑："))).toBe(false);
+		expect(world.notifies.some((n) => n.message.includes("Resuming:："))).toBe(false);
 	});
 
 	it("--start is ignored on resume with a notice (the breakpoint decides the start)", async () => {
-		const { world, cmd, ctx } = await setup({ selectResponses: ["从断点继续"] });
+		const { world, cmd, ctx } = await setup({ selectResponses: ["Resume from where it stopped"] });
 		const prevSession = path.join(world.tmp, "prev.jsonl");
 		fs.writeFileSync(prevSession, "{}", "utf-8");
 		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "pending")]);
 		await cmd.handler("list.md --start 2", ctx);
 
-		expect(world.notifies.some((n) => n.message.includes("--start 已忽略"))).toBe(true);
+		expect(world.notifies.some((n) => n.message.includes("--start ignored"))).toBe(true);
 		// Still resumes from the breakpoint (task 2).
 		expect(world.sent.map((s) => s.content)).toEqual(["正文二"]);
 	});
@@ -801,7 +801,7 @@ describe("command layer: runtime intervention (orchestration)", () => {
 		await vi.waitFor(() => expect(world.sent).toHaveLength(1), { timeout: 5_000 });
 
 		await cmd.handler("list.md", ctx);
-		expect(lastNotify(world).message).toContain("已有批处理在运行");
+		expect(lastNotify(world).message).toContain("A batch is already running");
 
 		world.settleCurrent("ok");
 		await vi.waitFor(() => expect(world.sent).toHaveLength(2), { timeout: 5_000 });
@@ -817,7 +817,7 @@ describe("command layer: runtime intervention (orchestration)", () => {
 		await vi.waitFor(() => expect(world.sent).toHaveLength(1), { timeout: 5_000 });
 
 		await cmd.handler("stop", ctx);
-		expect(lastNotify(world).message).toContain("将在当前任务自然结束后停止批次");
+		expect(lastNotify(world).message).toContain("The batch stops once the current task ends");
 
 		world.settleCurrent("ok");
 		await first;
@@ -825,7 +825,7 @@ describe("command layer: runtime intervention (orchestration)", () => {
 		const done = readDone(world);
 		expect(done.tasks.map((t: any) => t.status)).toEqual(["ok", "pending"]);
 		expect(world.sent).toHaveLength(1);
-		expect(world.notifies.some((n) => n.message.includes("未执行 1"))).toBe(true);
+		expect(world.notifies.some((n) => n.message.includes("1 pending"))).toBe(true);
 	}, 15_000);
 
 	it("/batch stop --now: aborts the current task and terminates the batch", async () => {
@@ -834,14 +834,14 @@ describe("command layer: runtime intervention (orchestration)", () => {
 		await vi.waitFor(() => expect(world.sent).toHaveLength(1), { timeout: 5_000 });
 
 		await cmd.handler("stop --now", ctx);
-		expect(lastNotify(world).message).toContain("正在中止当前任务并停止批次");
+		expect(lastNotify(world).message).toContain("Aborting the current task and stopping the batch");
 		expect(world.abortCalls).toBe(1);
 
 		world.settleCurrent("aborted");
 		await first;
 
 		const done = readDone(world);
-		expect(done.tasks[0]).toMatchObject({ status: "failed", error: "批次被停止（stop --now）" });
+		expect(done.tasks[0]).toMatchObject({ status: "failed", error: "Batch stopped (stop --now)" });
 		expect(done.tasks[1]!.status).toBe("pending");
 	}, 15_000);
 });

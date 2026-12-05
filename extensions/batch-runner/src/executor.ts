@@ -93,7 +93,7 @@ function msgOf(e: unknown): string {
 /** Flattens whitespace and truncates an error message, with a fallback label. */
 function shortError(text: string | undefined, max = 120): string {
 	const flat = (text ?? "").replace(/\s+/g, " ").trim();
-	if (!flat) return "未知错误";
+	if (!flat) return "Unknown error";
 	return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
@@ -142,7 +142,7 @@ export async function startBatch(deps: EngineDeps, leg: BatchLeg, state: BatchSt
 		// Engine-level safety net: any unexpected exception must still finalize
 		// (summary + activeBatch cleanup).
 		try {
-			await finalizeBatch(d, leg, state, stop, `内部错误：${shortError(msgOf(e))}`);
+			await finalizeBatch(d, leg, state, stop, `Internal error: ${shortError(msgOf(e))}`);
 		} catch {
 			deps.onBatchEnd?.();
 		}
@@ -168,14 +168,17 @@ async function startWithSwitch(
 			},
 		});
 		if (!entered || res.cancelled) {
-			await finalizeBatch(d, leg, state, stop, "会话切换被取消");
+			await finalizeBatch(d, leg, state, stop, "Session switch cancelled");
 		}
 		return;
 	} catch (e) {
 		switchError = e;
 	}
 	// Fallback: run in a fresh session.
-	leg.ctx.ui.notify(`无法恢复会话 ${baseName(sessionFile)}：${shortError(msgOf(switchError))}，改为新会话执行`, "warning");
+	leg.ctx.ui.notify(
+		`Could not resume session ${baseName(sessionFile)}: ${shortError(msgOf(switchError))}; running the task in a fresh session instead`,
+		"warning",
+	);
 	await startWithFresh(d, leg, state, index, stop);
 }
 
@@ -190,7 +193,7 @@ async function startWithFresh(d: ResolvedDeps, leg: BatchLeg, state: BatchState,
 		},
 	});
 	if (res.cancelled) {
-		await finalizeBatch(d, leg, state, stop, "会话切换被取消");
+		await finalizeBatch(d, leg, state, stop, "Session switch cancelled");
 	}
 }
 
@@ -232,7 +235,7 @@ async function runFrom(d: ResolvedDeps, leg: BatchLeg, state: BatchState, startI
 				},
 			});
 			if (res.cancelled) {
-				await finalizeBatch(d, leg, state, stop, "会话切换被取消");
+				await finalizeBatch(d, leg, state, stop, "Session switch cancelled");
 			}
 			return; // Control has moved into the fresh callback.
 		}
@@ -302,24 +305,28 @@ async function runTask(d: ResolvedDeps, leg: BatchLeg, state: BatchState, i: num
 		}
 
 		if (result.outcome === "aborted") {
-			record.error = "用户中断（Esc）";
+			record.error = "Interrupted by the user (Esc)";
 			progress.saveProgress(state);
 			if (stop.stopFlag === "now") {
 				// stop --now: the intent to stop is explicit; terminate the whole
 				// batch without prompting.
 				record.status = "failed";
 				record.endedAt = d.now();
-				record.error = "批次被停止（stop --now）";
+				record.error = "Batch stopped (stop --now)";
 				progress.saveProgress(state);
 				return "terminate";
 			}
 			d.bell();
-			const choice = await leg.ctx.ui.select(`任务 ${record.index} 被手动中断：${record.title}`, ["重试本条", "跳过，继续下一条", "终止整批"]);
-			if (choice === "重试本条") {
+			const choice = await leg.ctx.ui.select(`Task ${record.index} was interrupted: ${record.title}`, [
+				"Retry this task",
+				"Skip it and go on",
+				"Abort the whole batch",
+			]);
+			if (choice === "Retry this task") {
 				await d.sleep(RETRY_DELAY_MS);
 				continue;
 			}
-			if (choice === "跳过，继续下一条") {
+			if (choice === "Skip it and go on") {
 				record.status = "skipped";
 				record.endedAt = d.now();
 				progress.saveProgress(state);
@@ -337,7 +344,7 @@ async function runTask(d: ResolvedDeps, leg: BatchLeg, state: BatchState, i: num
 
 		if (record.attempts <= state.retries) {
 			leg.ctx.ui.notify(
-				`任务 ${record.index} 失败（第 ${record.attempts}/${state.retries + 1} 次）：${shortError(result.error)}，${Math.round(RETRY_DELAY_MS / 1000)}s 后重试…`,
+				`Task ${record.index} failed (attempt ${record.attempts}/${state.retries + 1}): ${shortError(result.error)}; retrying in ${Math.round(RETRY_DELAY_MS / 1000)}s...`,
 				"warning",
 			);
 			await d.sleep(RETRY_DELAY_MS);
@@ -356,13 +363,13 @@ async function runTask(d: ResolvedDeps, leg: BatchLeg, state: BatchState, i: num
 		// Esc counts as terminate).
 		d.bell();
 		const choice = await leg.ctx.ui.select(
-			`任务 ${record.index} 重试耗尽（已尝试 ${record.attempts} 次）：${record.title}\n${shortError(result.error)}`,
-			["重试本条(同会话)", "跳过，继续下一条", "终止整批"],
+			`Task ${record.index} is out of retries (${record.attempts} attempts): ${record.title}\n${shortError(result.error)}`,
+			["Retry this task (same session)", "Skip it and go on", "Abort the whole batch"],
 		);
-		if (choice === "重试本条(同会话)") {
+		if (choice === "Retry this task (same session)") {
 			continue;
 		}
-		if (choice === "跳过，继续下一条") return "advance";
+		if (choice === "Skip it and go on") return "advance";
 		return "terminate";
 	}
 }
@@ -379,7 +386,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 		await leg.ctx.waitForIdle();
 		if (!leg.ctx.hasPendingMessages()) break;
 		if (d.now() > drainDeadline) {
-			return { outcome: "send-failed", error: "等待既有排队消息消化超时（5 分钟），已放弃本次发送" };
+			return { outcome: "send-failed", error: "Gave up waiting for earlier queued messages to drain (5 minutes); this send was abandoned" };
 		}
 		await d.sleep(200);
 	}
@@ -411,7 +418,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 		}
 	} catch (e) {
 		off();
-		return { outcome: "send-failed", error: `发送失败：${shortError(msgOf(e))}` };
+		return { outcome: "send-failed", error: `Send failed: ${shortError(msgOf(e))}` };
 	}
 
 	let sendResolved = false;
@@ -450,7 +457,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 			if (winner === "settled") break;
 			if (winner === "send") {
 				if (sendError !== undefined) {
-					return { outcome: "send-failed", error: `发送失败：${shortError(msgOf(sendError))}` };
+					return { outcome: "send-failed", error: `Send failed: ${shortError(msgOf(sendError))}` };
 				}
 				if (!settledEvent) {
 					debug(`early-send-resolve task=${record.index}`);
@@ -470,12 +477,12 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 					// never arrived (e.g. a broken event bridge after /reload).
 					return {
 						outcome: "send-failed",
-						error: "运行已结束但未收到 agent_settled 事件（疑似 /reload 或手工切换会话致事件桥断裂，请停止批次后重新启动）",
+						error: "The run ended without an agent_settled event (a /reload or a manual session switch probably broke the event bridge); stop the batch and start it again",
 					};
 				}
 				return {
 					outcome: "send-failed",
-					error: `发送后 ${Math.round(effectiveTimeoutMs / 1000)}s 内未开始任何运行（请检查模型与认证配置）`,
+					error: `No run started within ${Math.round(effectiveTimeoutMs / 1000)}s of sending (check the model and authentication settings)`,
 				};
 			}
 		}
@@ -493,7 +500,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 	if (last && (last.stopReason === "error" || last.stopReason === "aborted")) {
 		return {
 			outcome: "error",
-			error: last.errorMessage || `模型停止原因：${last.stopReason}`,
+			error: last.errorMessage || `Model stopped: ${last.stopReason}`,
 		};
 	}
 	return { outcome: "ok" };
@@ -528,13 +535,13 @@ async function finalizeBatch(d: ResolvedDeps, leg: BatchLeg, state: BatchState, 
 		if (t.status === "running") {
 			t.status = "pending";
 			t.endedAt = undefined;
-			t.error = t.error ?? "批次提前结束";
+			t.error = t.error ?? "The batch ended early";
 		}
 	}
 	progress.saveProgress(state);
 
 	const counts = report.countTasks(state);
-	const line = reasonNote ? `${report.summaryLine(state)}（${reasonNote}）` : report.summaryLine(state);
+	const line = reasonNote ? `${report.summaryLine(state)} (${reasonNote})` : report.summaryLine(state);
 	try {
 		d.bell();
 		leg.ctx.ui.notify(line, counts.failed > 0 ? "warning" : "info");
@@ -547,7 +554,7 @@ async function finalizeBatch(d: ResolvedDeps, leg: BatchLeg, state: BatchState, 
 		progress.writeReport(state.listFile, report.renderReportMarkdown(state, endedAt));
 	} catch (e) {
 		try {
-			leg.ctx.ui.notify(`汇总报告写入失败：${shortError(msgOf(e))}`, "warning");
+			leg.ctx.ui.notify(`Could not write the summary report: ${shortError(msgOf(e))}`, "warning");
 		} catch {
 			// ignore
 		}

@@ -28,7 +28,7 @@
 任务以 error 收场时自动重试（`--retries`，默认 3 次）；重试耗尽后按 `--on-exhaust` 决定暂停询问、跳过继续，还是终止整批。
 
 **断点续跑**
-进度文件实时落盘。批次中断后再次启动，pi 会询问「从断点继续 / 从头重新开始 / 取消」，断点是「继续」任务时自动找回前置会话。
+进度文件实时落盘。批次中断后再次启动，pi 会询问（Resume from where it stopped / Start over from the beginning / Cancel），断点是「继续」任务时自动找回前置会话。
 
 **汇总报告**
 全部任务定案后：通知汇总 + 编辑器上方常驻 widget + 写入 `<清单文件>.report.md`，并停留在 pi 中（不自动退出）。
@@ -101,6 +101,8 @@ cd pi-extensions && npm install && npm run link
 /batch status                          查看当前/最近批次的进度与各任务状态
 ```
 
+用法提示、通知、对话框和汇总报告都是英文，与其他扩展一致；清单里的标题和提示词原样传递，用什么语言写都行。
+
 ### 选项
 
 | 选项                  | 说明                                               | 默认值  |
@@ -112,7 +114,7 @@ cd pi-extensions && npm install && npm run link
 
 `--on-exhaust` 三种取值：
 
-- `pause`（默认）：弹选择框询问（重试本条 / 跳过，继续下一条 / 终止整批）；关闭对话框视为终止
+- `pause`（默认）：弹选择框询问（Retry this task (same session) / Skip it and go on / Abort the whole batch）；关闭对话框视为终止
 - `skip`：记录失败并继续下一条
 - `abort`：终止整批，进入汇总
 
@@ -140,8 +142,8 @@ pi 编辑器输入 `@` 会触发文件补全，而补全结果以 `@路径` 原�
 - **执行**：逐条顺序执行；「新会话」任务通过 `newSession` 切入全新会话（当前交互会话不被污染），并按清单 `name:` 字段为新会话显式命名；未指定 `name:` 时新会话不命名。
 - **完成判定**：`agent_settled` 事件 + `waitForIdle()` 双保险。失败判定读分支上最后一条 assistant 消息的 `stopReason`（`error` / `aborted`）。pi 自身的 run 内瞬时错误重试照常工作，本扩展的重试针对**最终以 error 收场**的运行；「模型答非所问」不可检测、不在范围内。
 - **发送看门狗**：若发送后长时间没有任何运行启动（新会话发送 10 秒、根会话 void 发送放宽到 60 秒，以容忍慢认证 / 弱网），按发送失败处理并重试；若检测到运行已结束但未收到完成事件（如 `/reload` 后事件桥断裂），会给出对应提示。
-- **中断**：任务运行中按 `Esc` 会中止当前任务并弹出选择框（重试 / 跳过 / 终止），不会静默继续。
-- **进度文件**：`<清单文件>.progress.json` 随执行实时落盘，批次结束后改名 `.progress.json.done`。启动时若存在未完成进度会询问「从断点继续 / 从头重新开始 / 取消」；断点是「继续」任务时自动 `switchSession` 找回前置会话（会话文件丢失则降级为新会话并提示）。若目标会话的原始工作目录已被移动 / 删除，pi 会先弹出 Continue / Fork / Cancel 对话框——选择 Fork 将在当前目录以新会话继续批次，选择 Cancel 视为会话切换被取消并收尾批次。
+- **中断**：任务运行中按 `Esc` 会中止当前任务并弹出选择框（Retry this task / Skip it and go on / Abort the whole batch），不会静默继续。
+- **进度文件**：`<清单文件>.progress.json` 随执行实时落盘，批次结束后改名 `.progress.json.done`。启动时若存在未完成进度会询问（Resume from where it stopped / Start over from the beginning / Cancel）；断点是「继续」任务时自动 `switchSession` 找回前置会话（会话文件丢失则降级为新会话并提示）。若目标会话的原始工作目录已被移动 / 删除，pi 会先弹出 Continue / Fork / Cancel 对话框——选择 Fork 将在当前目录以新会话继续批次，选择 Cancel 视为会话切换被取消并收尾批次。
 - **汇总**：全部任务定案后，notify 汇总 + 编辑器上方常驻 widget + 写入 `<清单文件>.report.md`，停留在 pi 中（不自动退出）。
 
 ## 运行中干预

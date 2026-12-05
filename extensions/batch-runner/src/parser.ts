@@ -72,7 +72,7 @@ export function parseManifest(content: string): BatchTask[] {
 	}
 
 	if (tasks.length === 0) {
-		throw new ManifestParseError("清单中未找到任何任务：请确认文件以 --- 分隔任务条目");
+		throw new ManifestParseError("No tasks found in the manifest: separate the entries with --- lines");
 	}
 	return tasks;
 }
@@ -108,7 +108,7 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 				if (fieldMatch && fieldMatch[1] === "name") {
 					const value = (fieldMatch[2] ?? "").trim();
 					if (value === "") {
-						throw new ManifestParseError(`任务 ${oneBasedIndex}：name 字段值不能为空`, oneBasedIndex);
+						throw new ManifestParseError(`Task ${oneBasedIndex}: the name field cannot be empty`, oneBasedIndex);
 					}
 					sessionName = value; // Repeated `name:`: the last one wins.
 					cursor++;
@@ -117,7 +117,7 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 				break; // First non-field line = title.
 			}
 			if (sessionName !== undefined && mode === "continue") {
-				throw new ManifestParseError(`任务 ${oneBasedIndex}：name 字段仅对「新会话」任务有效`, oneBasedIndex);
+				throw new ManifestParseError(`Task ${oneBasedIndex}: the name field applies to [new] tasks only`, oneBasedIndex);
 			}
 			if (cursor < entryLines.length) {
 				explicitTitle = (entryLines[cursor] ?? "").trim();
@@ -140,7 +140,7 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 		// A marker with no content at all is an explicit writing mistake:
 		// raise instead of silently skipping.
 		if (markerMatch) {
-			throw new ManifestParseError(`任务 ${oneBasedIndex} 提示词正文为空`, oneBasedIndex);
+			throw new ManifestParseError(`Task ${oneBasedIndex} has an empty prompt`, oneBasedIndex);
 		}
 		return undefined;
 	}
@@ -157,7 +157,7 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 	}
 
 	if (prompt === "") {
-		throw new ManifestParseError(`任务 ${oneBasedIndex}（${title}）提示词正文为空`, oneBasedIndex);
+		throw new ManifestParseError(`Task ${oneBasedIndex} (${title}) has an empty prompt`, oneBasedIndex);
 	}
 
 	return { index: oneBasedIndex, mode, title, name: sessionName, prompt };

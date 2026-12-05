@@ -444,7 +444,7 @@ describe("executor: failure retries and exhaustion", () => {
 		expect(state.tasks[0]).toMatchObject({ status: "ok", attempts: 3 });
 		const warnings = h.notifies.filter((n) => n.type === "warning");
 		expect(warnings.length).toBe(2);
-		expect(warnings[0]!.message).toContain("第 1/4 次");
+		expect(warnings[0]!.message).toContain("(attempt 1/4)");
 	});
 
 	it("exhausted retries + onExhaust=skip: records the failure and moves on (no dialog)", async () => {
@@ -491,14 +491,14 @@ describe("executor: failure retries and exhaustion", () => {
 				outcomes: ["error", "error", "ok"],
 				retries: 1,
 				onExhaust: "pause",
-				selectResponses: ["跳过，继续下一条"],
+				selectResponses: ["Skip it and go on"],
 			});
 			addTasks(state, [
 				["continue", "挂"],
 				["continue", "后续"],
 			]);
 			await run(h, state);
-			expect(h.selects[0]!.options).toEqual(["重试本条(同会话)", "跳过，继续下一条", "终止整批"]);
+			expect(h.selects[0]!.options).toEqual(["Retry this task (same session)", "Skip it and go on", "Abort the whole batch"]);
 			expect(state.tasks[0]!.status).toBe("failed");
 			expect(state.tasks[1]!.status).toBe("ok");
 		}
@@ -508,7 +508,7 @@ describe("executor: failure retries and exhaustion", () => {
 				outcomes: ["error", "error", "error"],
 				retries: 1,
 				onExhaust: "pause",
-				selectResponses: ["重试本条(同会话)", "跳过，继续下一条"],
+				selectResponses: ["Retry this task (same session)", "Skip it and go on"],
 			});
 			addTasks(state, [["continue", "挂"]]);
 			await run(h, state);
@@ -521,7 +521,7 @@ describe("executor: failure retries and exhaustion", () => {
 				outcomes: ["error", "error", "ok"],
 				retries: 1,
 				onExhaust: "pause",
-				selectResponses: ["终止整批"],
+				selectResponses: ["Abort the whole batch"],
 			});
 			addTasks(state, [
 				["continue", "挂"],
@@ -550,7 +550,7 @@ describe("executor: interruption (Esc) and stopping", () => {
 	it("aborted → choosing skip continues", async () => {
 		const { harness: h, state } = makeHarness({
 			outcomes: ["aborted", "ok"],
-			selectResponses: ["跳过，继续下一条"],
+			selectResponses: ["Skip it and go on"],
 		});
 		addTasks(state, [
 			["continue", "被打断"],
@@ -559,7 +559,7 @@ describe("executor: interruption (Esc) and stopping", () => {
 
 		await run(h, state);
 
-		expect(h.selects[0]!.options).toEqual(["重试本条", "跳过，继续下一条", "终止整批"]);
+		expect(h.selects[0]!.options).toEqual(["Retry this task", "Skip it and go on", "Abort the whole batch"]);
 		expect(state.tasks[0]!.status).toBe("skipped");
 		expect(state.tasks[1]!.status).toBe("ok");
 	});
@@ -567,7 +567,7 @@ describe("executor: interruption (Esc) and stopping", () => {
 	it("aborted → choosing retry succeeds", async () => {
 		const { harness: h, state } = makeHarness({
 			outcomes: ["aborted", "ok"],
-			selectResponses: ["重试本条"],
+			selectResponses: ["Retry this task"],
 		});
 		addTasks(state, [["continue", "被打断"]]);
 
@@ -580,7 +580,7 @@ describe("executor: interruption (Esc) and stopping", () => {
 	it("aborted → choosing terminate", async () => {
 		const { harness: h, state } = makeHarness({
 			outcomes: ["aborted", "ok"],
-			selectResponses: ["终止整批"],
+			selectResponses: ["Abort the whole batch"],
 		});
 		addTasks(state, [
 			["continue", "被打断"],
@@ -626,7 +626,7 @@ describe("executor: interruption (Esc) and stopping", () => {
 		expect(state.tasks[0]!.status).toBe("ok");
 		expect(state.tasks[1]!.status).toBe("ok");
 		expect(state.tasks[2]!.status).toBe("pending");
-		expect(h.notifies.some((n) => n.message.includes("未执行 1"))).toBe(true);
+		expect(h.notifies.some((n) => n.message.includes("1 pending"))).toBe(true);
 	});
 });
 
@@ -647,7 +647,7 @@ describe("executor: send failures and queued messages", () => {
 		await run(h, state);
 
 		expect(state.tasks[0]).toMatchObject({ status: "failed", attempts: 1 });
-		expect(state.tasks[0]!.error).toContain("未开始任何运行");
+		expect(state.tasks[0]!.error).toContain("No run started");
 		expect(state.tasks[1]!.status).toBe("ok");
 	});
 
@@ -668,8 +668,8 @@ describe("executor: send failures and queued messages", () => {
 
 		expect(state.tasks[0]).toMatchObject({ status: "failed" });
 		// 400ms base window + 600ms grace = 1000ms → the message says 1s (0s without grace).
-		expect(state.tasks[0]!.error).toContain("1s 内未开始任何运行");
-		expect(state.tasks[0]!.error).not.toContain("事件桥");
+		expect(state.tasks[0]!.error).toContain("within 1s of sending");
+		expect(state.tasks[0]!.error).not.toContain("event bridge");
 	});
 
 	it("run finished but settled never arrived (broken event bridge) → fails with an event-bridge/agent_settled hint", async () => {
@@ -680,7 +680,7 @@ describe("executor: send failures and queued messages", () => {
 
 		expect(state.tasks[0]).toMatchObject({ status: "failed" });
 		expect(state.tasks[0]!.error).toContain("agent_settled");
-		expect(state.tasks[0]!.error).toContain("事件桥");
+		expect(state.tasks[0]!.error).toContain("event bridge");
 	});
 
 	it("queued messages before sending: drain first, then send", async () => {
@@ -762,7 +762,7 @@ describe("executor: finalization", () => {
 		expect(h.root.newSessionCalls).toBe(1);
 		expect(h.root.sends).toHaveLength(0);
 		expect(state.tasks[0]!.status).toBe("pending");
-		expect(h.notifies.some((n) => n.message.includes("会话切换被取消"))).toBe(true);
+		expect(h.notifies.some((n) => n.message.includes("Session switch cancelled"))).toBe(true);
 		expect(h.batchEnded).toBe(1);
 	});
 
@@ -846,7 +846,7 @@ describe("executor: send exceptions", () => {
 		await run(h, state);
 
 		expect(state.tasks[0]).toMatchObject({ status: "failed", attempts: 1 });
-		expect(state.tasks[0]!.error).toContain("发送失败");
+		expect(state.tasks[0]!.error).toContain("Send failed");
 		expect(state.tasks[0]!.error).toContain("sync boom");
 	});
 
@@ -860,7 +860,7 @@ describe("executor: send exceptions", () => {
 		await run(h, state);
 
 		expect(state.tasks[0]).toMatchObject({ status: "failed", attempts: 1 });
-		expect(state.tasks[0]!.error).toContain("发送失败");
+		expect(state.tasks[0]!.error).toContain("Send failed");
 		expect(state.tasks[0]!.error).toContain("send boom");
 		// Failed tasks also refresh their landing session: sessionFile points at
 		// the new session of this attempt, not the stale pre-send value (the
@@ -882,7 +882,7 @@ describe("executor: fallbacks and internal-error safety net", () => {
 
 		await run(h, state, { kind: "switch", sessionFile: state.tasks[0]!.sessionFile, index: 1 });
 
-		expect(h.notifies.some((n) => n.type === "warning" && n.message.includes("无法恢复会话"))).toBe(true);
+		expect(h.notifies.some((n) => n.type === "warning" && n.message.includes("Could not resume session"))).toBe(true);
 		expect(h.root.newSessionCalls).toBe(1);
 		expect(h.root.children[0]!.sends).toEqual(["prompt-2-断点任务"]);
 		expect(state.tasks[1]!.status).toBe("ok");
@@ -899,8 +899,8 @@ describe("executor: fallbacks and internal-error safety net", () => {
 
 		await run(h, state, { kind: "switch", sessionFile: state.tasks[0]!.sessionFile, index: 1 });
 
-		const notice = h.notifies.find((n) => n.message.includes("无法恢复会话"));
-		expect(notice?.message).toContain("无法恢复会话 prev-session.jsonl：");
+		const notice = h.notifies.find((n) => n.message.includes("Could not resume session"));
+		expect(notice?.message).toContain("Could not resume session prev-session.jsonl:");
 		expect(notice?.message).not.toContain("C:\\");
 	});
 
@@ -914,7 +914,7 @@ describe("executor: fallbacks and internal-error safety net", () => {
 
 		await run(h, state, { kind: "fresh", index: 1 });
 
-		expect(h.notifies.some((n) => n.message.includes("会话切换被取消"))).toBe(true);
+		expect(h.notifies.some((n) => n.message.includes("Session switch cancelled"))).toBe(true);
 		expect(state.tasks[1]!.status).toBe("pending");
 		expect(h.batchEnded).toBe(1);
 	});
@@ -925,11 +925,11 @@ describe("executor: fallbacks and internal-error safety net", () => {
 
 		await run(h, state);
 
-		expect(h.notifies.some((n) => n.message.includes("内部错误"))).toBe(true);
+		expect(h.notifies.some((n) => n.message.includes("Internal error"))).toBe(true);
 		expect(h.batchEnded).toBe(1);
 		expect(fs.existsSync(path.join(tmp, "list.md.report.md"))).toBe(true);
 		expect(state.tasks[0]!.status).toBe("pending");
-		expect(state.tasks[0]!.error).toBe("批次提前结束");
+		expect(state.tasks[0]!.error).toBe("The batch ended early");
 		// A task reset to pending never really finished: it must not carry an
 		// endedAt (report semantic noise).
 		expect(state.tasks[0]!.endedAt).toBeUndefined();
@@ -945,7 +945,7 @@ describe("executor: drain timeout and preset stop", () => {
 		await run(h, state);
 
 		expect(state.tasks[0]).toMatchObject({ status: "failed" });
-		expect(state.tasks[0]!.error).toContain("等待既有排队消息消化超时");
+		expect(state.tasks[0]!.error).toContain("Gave up waiting");
 	}, 20_000);
 
 	it("stopFlag=gentle preset before running → finalizes immediately, all tasks stay pending", async () => {
@@ -960,6 +960,6 @@ describe("executor: drain timeout and preset stop", () => {
 
 		expect(h.root.sends).toHaveLength(0);
 		expect(state.tasks.map((t) => t.status)).toEqual(["pending", "pending"]);
-		expect(h.notifies.some((n) => n.message.includes("未执行 2"))).toBe(true);
+		expect(h.notifies.some((n) => n.message.includes("2 pending"))).toBe(true);
 	});
 });
