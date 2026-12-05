@@ -13,15 +13,31 @@
  * Nothing is deleted. An older copy or a symlink to somewhere else that already sits at
  * the target path is moved to <agentDir>/extensions-backup/<stamp>/. A top-level
  * extensions/<name>.ts file is moved there as well: it would register the same tools and
- * commands as the <name>/ folder, and pi then refuses to load one of the two.
+ * commands as the <name>/ folder, and pi then refuses to load one of the two. The same goes
+ * for an entry under a folder's former name (pi-batch-runner, pi-schedule-prompt) when it is
+ * a link into this repository; anything else under a former name cannot be told from
+ * somebody else's extension and is reported instead.
  *
- * --unlink removes the symlinks that point into this repository. Backups made by an earlier
- * link stay in <agentDir>/extensions-backup/ until you delete them.
+ * --unlink removes the symlinks that point into this repository, under the current names
+ * and the former ones. Backups made by an earlier link stay in <agentDir>/extensions-backup/
+ * until you delete them.
  *
  * The agent directory defaults to PI_CODING_AGENT_DIR or ~/.pi/agent, the same rule pi uses.
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+	cpSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readlinkSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	unlinkSync,
+} from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { defaultAgentDir, repoRoot } from "./lib/pi-package.mjs";
 
 const args = process.argv.slice(2);
@@ -48,6 +64,42 @@ const agentDir = resolve(options.agentDir);
 const extensionsDir = join(agentDir, "extensions");
 const sourceRoot = join(repoRoot, "extensions");
 
+/**
+ * Folders that were renamed, new name -> former name. Whatever an agent directory holds
+ * under the former name registers the same tools and commands as the renamed folder.
+ */
+const FORMER_NAMES = new Map([
+	["batch-runner", "pi-batch-runner"],
+	["schedule-prompt", "pi-schedule-prompt"],
+]);
+
+/** Where an agent directory holds `extension` under its former name, when it had one. @param {string} extension */
+function formerLink(extension) {
+	const former = FORMER_NAMES.get(extension);
+	return former === undefined ? undefined : join(extensionsDir, former);
+}
+
+/**
+ * Whether `path` is a symlink, a dangling one included, whose target lies inside this
+ * repository's extensions/. The link itself is read, not its target: one made before a
+ * folder was renamed still points at a path under extensions/, and is still ours.
+ * @param {string} path
+ */
+function isLinkIntoRepository(path) {
+	try {
+		if (!lstatSync(path).isSymbolicLink()) return false;
+		let target = readlinkSync(path);
+		// The target of a junction can come back with the verbatim prefix (`\\?\C:\...`).
+		if (target.startsWith("\\\\?\\")) target = target.slice(4);
+		const resolved = resolve(dirname(path), target);
+		return process.platform === "win32"
+			? resolved.toLowerCase().startsWith(`${sourceRoot}${sep}`.toLowerCase())
+			: resolved.startsWith(`${sourceRoot}${sep}`);
+	} catch {
+		return false;
+	}
+}
+
 /** Extension folders of this repository, in discovery order. */
 const extensions = readdirSync(sourceRoot, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory() && existsSync(join(sourceRoot, entry.name, "package.json")))
@@ -68,6 +120,9 @@ const run = (label, action) => {
 
 if (options.unlink) {
 	for (const name of extensions) {
+		const former = formerLink(name);
+		if (former && isLinkIntoRepository(former)) run(`unlink  ${former}`, () => unlinkSync(former));
+
 		const link = join(extensionsDir, name);
 		if (!existsSync(link)) continue;
 		if (lstatSync(link).isSymbolicLink() && resolveTarget(link) === join(sourceRoot, name)) {
@@ -103,6 +158,16 @@ if (options.unlink) {
 		// The former single-file layout of the same extension double-registers its tools.
 		const legacyFile = `${link}.ts`;
 		if (existsSync(legacyFile)) backup(legacyFile);
+
+		// The folder under its former name does the same. Ours is a link into this repository.
+		const former = formerLink(name);
+		if (former && lstatSync(former, { throwIfNoEntry: false })) {
+			if (isLinkIntoRepository(former)) backup(former);
+			else
+				actions.push(
+					`notice  ${former}  (not a link into this repository, but it registers the same tools and commands as ${name}/ — remove it by hand)`,
+				);
+		}
 
 		if (existsSync(link)) {
 			const stat = lstatSync(link);

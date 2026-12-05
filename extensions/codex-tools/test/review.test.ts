@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { createHost, lastNotice, notARespository, repository, sentPrompt, type HostOptions } from "./fake-host.ts";
-import { registerReviewCommand } from "../review.ts";
+import { registerReviewCommand } from "../src/commands/review.ts";
 
 const MERGE_BASE = "cafe1234567890abcdef1234567890abcdef1234";
 

@@ -1,5 +1,5 @@
 {
-	"name": "pi-todo",
+	"name": "todo",
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
@@ -13,7 +13,7 @@
 	},
 	"pi": {
 		"extensions": [
-			"./index.ts"
+			"./src/index.ts"
 		]
 	}
 }

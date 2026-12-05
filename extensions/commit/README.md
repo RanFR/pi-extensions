@@ -21,8 +21,9 @@
 ## 文件
 
 ```
-index.ts      入口：命令注册、模型调用、重试与取消、审阅流程
-message.ts    提示词构造、diff 裁剪、模型回复解析
-git.ts        git 辅助：暂存文件、diff、最近提交、提交执行、密钥路径判定
-progress.ts   底部状态栏与中断监听
+src/index.ts    入口：命令注册、模型调用、重试与取消、审阅流程
+src/message.ts  提示词构造、diff 裁剪、模型回复解析
+src/git.ts      git 辅助：暂存文件、diff、最近提交、提交执行、密钥路径判定
+src/progress.ts 底部状态栏与中断监听
+test/           单元测试（命令端到端、git 辅助、提示词与解析、状态栏）
 ```

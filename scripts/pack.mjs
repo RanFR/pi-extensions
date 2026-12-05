@@ -72,6 +72,13 @@ import { locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
  */
 const LEGACY_SINGLE_FILES = ["ask-user-question.ts", "shell-timeout.ts", "todo.ts"];
 
+/**
+ * Extension folders that were renamed, under the names they had before. A folder an earlier
+ * bundle left under the old name registers the same tools and commands as the new one, so
+ * INSTALL.md has it removed with the rest of the old layout.
+ */
+const FORMER_FOLDER_NAMES = ["pi-batch-runner", "pi-schedule-prompt"];
+
 /** Packages pi maps to its own copies at load time; a bundle must never carry them. */
 const HOST_PROVIDED = /^(?:@earendil-works|@mariozechner)\/|^typebox(?:\/|$)|^@sinclair\/typebox(?:\/|$)/;
 
@@ -81,7 +88,7 @@ const EXTENSION_SKIP_DIRS = /^(?:test|node_modules)$/;
 // Dot files never reach this test: copyExtension skips them first.
 const EXTENSION_SKIP_FILES = /\.test\.ts$|\.tsbuildinfo$|^tsconfig|^eslint\.config|^biome\.json$/;
 /**
- * Output pi-batch-runner leaves next to a manifest: `tasks.md.progress.json`, then
+ * Output batch-runner leaves next to a manifest: `tasks.md.progress.json`, then
  * `.progress.json.done`, then `.progress.json.done.<stamp>.bak`, and `tasks.md.report.md`.
  * Staging copies everything it does not exclude, so a batch run inside this repository
  * would otherwise ship its leftovers.
@@ -568,7 +575,7 @@ export function countFiles(dir, options = {}) {
 /** @param {BundleManifest} manifest */
 function installInstructions(manifest) {
 	const version = manifest.version;
-	const remove = [...manifest.extensions.map((extension) => extension.folder), ...LEGACY_SINGLE_FILES];
+	const remove = [...manifest.extensions.map((extension) => extension.folder), ...FORMER_FOLDER_NAMES, ...LEGACY_SINGLE_FILES];
 	const powershellList = remove.map((name) => `    "${name}"`).join(",\n");
 	const rows = manifest.extensions.map(
 		(extension) => `| ${extension.folder} | ${extension.name}@${extension.version} | ${extension.description} |`,
@@ -594,7 +601,7 @@ ${rows.join("\n")}
 ## 安装（Windows 11）
 
 1. 确认版本：\`pi --version\` 应为 ${manifest.pi.version}。
-2. 清理旧版布局（只删存在的项；旧的散文件与同名目录会注册相同工具，pi 会拒绝加载其中一个）：
+2. 清理旧版布局（只删存在的项：旧的散文件、改名前的旧目录会与新目录注册相同的工具 / 命令，pi 会拒绝加载其中一个）：
 
 \`\`\`powershell
 $ext = "$env:USERPROFILE\\.pi\\agent\\extensions"

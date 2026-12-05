@@ -23,6 +23,6 @@ SOFTWARE.
 Exceptions, each governed by the license file inside its own directory:
 
 - extensions/codex-tools/         Apache License 2.0 (see LICENSE and NOTICE there)
-- extensions/pi-schedule-prompt/  MIT, Copyright (c) 2026 tintinweb (see LICENSE there)
+- extensions/schedule-prompt/      MIT, Copyright (c) 2026 tintinweb (see LICENSE there)
 
 Third-party notices: THIRD_PARTY_LICENSES.md

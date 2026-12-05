@@ -166,7 +166,7 @@ Thumbs.db
 .vscode/*.local
 
 # State written by this repository's own extensions when pi runs inside the repo:
-# pi-schedule-prompt keeps its jobs and settings under .pi/, pi-batch-runner writes
+# schedule-prompt keeps its jobs and settings under .pi/, batch-runner writes
 # <manifest>.progress.json[.done[.<stamp>.bak]] and <manifest>.report.md next to a manifest.
 .pi/schedule-prompts.json
 .pi/schedule-prompts.json.tmp

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { buildUserPrompt, fitDiff, parseMessage, SYSTEM_PROMPT, type CommitInput } from "../message.ts";
+import { buildUserPrompt, fitDiff, parseMessage, SYSTEM_PROMPT, type CommitInput } from "../src/message.ts";
 
 /** A unified diff section adding `lines` to `path` (or deleting the file when `lines` is empty). */
 function section(path: string, lines: string[]): string {

@@ -1,11 +1,11 @@
 /**
- * Repository conventions that no linter covers yet. Each rule exists because
- * the thing it forbids broke this repository once.
+ * Repository conventions that no linter covers yet. Most rules exist because
+ * the thing they forbids broke this repository once.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -68,7 +68,7 @@ describe("convention: line endings are the repository's decision, not the clone'
 	it("every text file is checked out with LF, whatever the clone's core.autocrlf says", () => {
 		const result = spawnSync(
 			"git",
-			["-c", "core.autocrlf=true", "check-attr", "text", "eol", "--", "extensions/todo/index.ts", ".githooks/pre-commit"],
+			["-c", "core.autocrlf=true", "check-attr", "text", "eol", "--", "extensions/todo/src/index.ts", ".githooks/pre-commit"],
 			{
 				cwd: repoRoot,
 				encoding: "utf8",
@@ -76,10 +76,38 @@ describe("convention: line endings are the repository's decision, not the clone'
 		);
 		expect(result.stderr).toBe("");
 		expect(result.stdout.trim().split("\n")).toEqual([
-			"extensions/todo/index.ts: text: auto",
-			"extensions/todo/index.ts: eol: lf",
+			"extensions/todo/src/index.ts: text: auto",
+			"extensions/todo/src/index.ts: eol: lf",
 			".githooks/pre-commit: text: auto",
 			".githooks/pre-commit: eol: lf",
 		]);
+	});
+});
+
+describe("convention: an extension is src/ and test/ below a package.json", () => {
+	// The layout every extension shares: pi loads src/ (the entry package.json declares),
+	// test/ never ships, and nothing sits loose next to package.json. Six extensions were
+	// flat while schedule-prompt was not, so each README described a different tree.
+	// pi finds an index.ts at the top of an extension folder by itself but never looks
+	// into src/: the declaration in package.json is what makes this layout load.
+	const extensionsDir = join(repoRoot, "extensions");
+	const extensions = readdirSync(extensionsDir, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() && existsSync(join(extensionsDir, entry.name, "package.json")))
+		.map((entry) => entry.name);
+
+	it("every extension declares ./src/index.ts, and the file is there", () => {
+		for (const name of extensions) {
+			const manifest = JSON.parse(readFileSync(join(extensionsDir, name, "package.json"), "utf8"));
+			expect(manifest.pi?.extensions, name).toEqual(["./src/index.ts"]);
+			expect(existsSync(join(extensionsDir, name, "src", "index.ts")), `${name}: src/index.ts`).toBe(true);
+		}
+	});
+
+	it("keeps its TypeScript under src/ and test/, nowhere else", () => {
+		const elsewhere = sourceFiles(["extensions"])
+			.map((file) => relative(extensionsDir, file).split(sep))
+			.filter((segments) => segments.length < 3 || (segments[1] !== "src" && segments[1] !== "test"))
+			.map((segments) => segments.join("/"));
+		expect(elsewhere).toEqual([]);
 	});
 });

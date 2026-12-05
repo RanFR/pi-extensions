@@ -6,7 +6,7 @@
 
 import type { ExecOptions } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { commit, isSecretPath, pendingPaths, readStagedDiff, recentSubjects, repoRoot, stageAll, stagedFiles, type ExecFn } from "../git.ts";
+import { commit, isSecretPath, pendingPaths, readStagedDiff, recentSubjects, repoRoot, stageAll, stagedFiles, type ExecFn } from "../src/git.ts";
 
 type Answer = { stdout?: string; stderr?: string; code?: number; killed?: boolean; truncated?: boolean };
 

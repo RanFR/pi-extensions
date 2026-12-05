@@ -5,7 +5,7 @@
 ## 目录级许可
 
 - `extensions/codex-tools/` 整体改编自 [openai/codex](https://github.com/openai/codex)，以 **Apache License 2.0** 授权，不适用本仓库的 MIT 协议。目录内附有独立的 `LICENSE` 与 `NOTICE`，改编对应关系与改动说明见其 `README.md` 的「来源与许可」。
-- `extensions/pi-schedule-prompt/` 是 [tintinweb/pi-schedule-prompt](https://github.com/tintinweb/pi-schedule-prompt)（v0.4.1 起）的独立分支，MIT 许可，Copyright (c) 2026 tintinweb；目录内附有原 `LICENSE`。
+- `extensions/schedule-prompt/` 是 [tintinweb/pi-schedule-prompt](https://github.com/tintinweb/pi-schedule-prompt)（v0.4.1 起）的独立分支，MIT 许可，Copyright (c) 2026 tintinweb；目录内附有原 `LICENSE`。
 - `extensions/todo/` 改编自 [earendil-works/pi](https://github.com/earendil-works/pi) 的扩展示例 `examples/extensions/todo.ts`，MIT 许可：
 
 ```
@@ -34,7 +34,7 @@ SOFTWARE.
 
 ## 随包的运行时依赖
 
-`extensions/pi-schedule-prompt/node_modules/` 内含以下 npm 包，各自的许可全文位于对应目录的 `LICENSE` 文件：
+`extensions/schedule-prompt/node_modules/` 内含以下 npm 包，各自的许可全文位于对应目录的 `LICENSE` 文件：
 
 | 包                                          | 许可 | 用途                      |
 | ------------------------------------------- | ---- | ------------------------- |

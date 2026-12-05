@@ -107,16 +107,18 @@
 源码在 [pi-extensions](https://github.com/RanFR/pi-extensions) 仓库的 `extensions/codex-tools/`，随全部扩展一起检查与打包：
 
 ```
-index.ts      # 入口：注册 4 个命令
-git.ts        # 共享 git 辅助（diff 计算、merge-base、分支检测）
-init.ts       # /init
-diff.ts       # /diff（含全屏查看器组件）
-review.ts     # /review（目标解析 + rubric 构造）
-recap.ts      # /recap（对话提取 + 旁路模型调用 + 浮层展示）
-package.json  # npm workspace 清单；pi.extensions 声明入口
-LICENSE       # 本目录适用的 Apache-2.0 协议全文
-NOTICE        # 来源署名
-README.md     # 本文档
+src/index.ts        # 入口：注册 4 个命令
+src/git.ts          # 共享 git 辅助（diff 计算、merge-base、分支检测）
+src/commands/       # 每个命令一个模块
+  init.ts           # /init
+  diff.ts           # /diff（含全屏查看器组件）
+  review.ts         # /review（目标解析 + rubric 构造）
+  recap.ts          # /recap（对话提取 + 旁路模型调用 + 浮层展示）
+test/               # 单元测试（/diff、/review 与 git 辅助）
+package.json        # npm workspace 清单；pi.extensions 声明入口 ./src/index.ts
+LICENSE             # 本目录适用的 Apache-2.0 协议全文
+NOTICE              # 来源署名
+README.md           # 本文档
 ```
 
 扩展由 pi 通过 jiti 加载，无需编译。在仓库根目录执行：

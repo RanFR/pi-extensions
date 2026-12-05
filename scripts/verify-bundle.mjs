@@ -34,8 +34,8 @@ const EXPECTED = {
 	"ask-user-question": { tools: ["ask_user_question"], commands: [] },
 	"codex-tools": { tools: [], commands: ["diff", "init", "recap", "review"] },
 	commit: { tools: [], commands: ["commit"] },
-	"pi-batch-runner": { tools: [], commands: ["batch"] },
-	"pi-schedule-prompt": { tools: ["schedule_prompt"], commands: ["schedule-prompt"] },
+	"batch-runner": { tools: [], commands: ["batch"] },
+	"schedule-prompt": { tools: ["schedule_prompt"], commands: ["schedule-prompt"] },
 	"shell-timeout": { tools: [], commands: [] },
 	todo: { tools: ["todo"], commands: ["todos"] },
 };

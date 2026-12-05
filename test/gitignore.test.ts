@@ -40,7 +40,7 @@ const MUST_BE_IGNORED = [
 	"dist/pi-extensions-1.2.0.tar.gz",
 	"dist/stage/manifest.json",
 	"node_modules/croner/package.json",
-	"extensions/pi-schedule-prompt/node_modules/nanoid/package.json",
+	"extensions/schedule-prompt/node_modules/nanoid/package.json",
 	"coverage/lcov.info",
 	"npm-debug.log",
 	// The extensions' own state, written when pi runs inside this repository
@@ -48,10 +48,10 @@ const MUST_BE_IGNORED = [
 	// What CronStorage writes first and renames over the store; a crash in between leaves it.
 	".pi/schedule-prompts.json.tmp",
 	".pi/schedule-prompts-settings.json",
-	"extensions/pi-batch-runner/examples/tasks.example.md.progress.json",
-	"extensions/pi-batch-runner/examples/tasks.example.md.progress.json.done",
-	"extensions/pi-batch-runner/examples/tasks.example.md.progress.json.done.2026-12-01T15-00-00-000Z.bak",
-	"extensions/pi-batch-runner/examples/tasks.example.md.report.md",
+	"extensions/batch-runner/examples/tasks.example.md.progress.json",
+	"extensions/batch-runner/examples/tasks.example.md.progress.json.done",
+	"extensions/batch-runner/examples/tasks.example.md.progress.json.done.2026-12-01T15-00-00-000Z.bak",
+	"extensions/batch-runner/examples/tasks.example.md.report.md",
 	"batch/tasks.txt.report.md",
 ];
 
@@ -61,9 +61,9 @@ const MUST_STAY_VISIBLE = [
 	"package-lock.json",
 	".vscode/settings.json",
 	".vscode/extensions.json",
-	"extensions/pi-batch-runner/examples/tasks.example.md",
-	"extensions/pi-batch-runner/test/report.test.ts",
-	// The report rule matches what pi-batch-runner writes, not any file with "report" in its name.
+	"extensions/batch-runner/examples/tasks.example.md",
+	"extensions/batch-runner/test/report.test.ts",
+	// The report rule matches what batch-runner writes, not any file with "report" in its name.
 	"docs/report.md",
 	"docs/api.report.md",
 	// Project-level pi configuration is not the schedule-prompt state.

@@ -8,7 +8,7 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, isKeyRelease, KeybindingsManager, setKeybindings } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listenForInterrupt, startStatus } from "../progress.ts";
+import { listenForInterrupt, startStatus } from "../src/progress.ts";
 
 type Handler = (data: string) => unknown;
 

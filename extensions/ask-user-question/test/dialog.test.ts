@@ -12,7 +12,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, type Component, type TUI } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import askUserQuestion from "../index.ts";
+import askUserQuestion from "../src/index.ts";
 
 // The keyboard hints at the bottom of the frame are painted through pi's global theme.
 beforeAll(() => {

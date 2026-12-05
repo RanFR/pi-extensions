@@ -14,8 +14,8 @@ describe("isExtensionEntry", () => {
 		expect(isExtensionEntry("/tmp/verify/agent/extensions/codex-tools/index.ts", "codex-tools", "./index.ts")).toBe(true);
 		expect(
 			isExtensionEntry(
-				"C:\\Users\\runneradmin\\work\\verify\\agent\\extensions\\pi-schedule-prompt\\src\\index.ts",
-				"pi-schedule-prompt",
+				"C:\\Users\\runneradmin\\work\\verify\\agent\\extensions\\schedule-prompt\\src\\index.ts",
+				"schedule-prompt",
 				"./src/index.ts",
 			),
 		).toBe(true);

@@ -104,7 +104,7 @@ describe("copyExtension", () => {
 			".pi/schedule-prompts.json",
 			"tsconfig.json",
 			".editorconfig",
-			// pi-batch-runner's leftovers next to a manifest
+			// batch-runner's leftovers next to a manifest
 			"examples/tasks.example.md.progress.json",
 			"examples/tasks.example.md.progress.json.done",
 			"examples/tasks.example.md.progress.json.done.2026-12-01T15-00-00-000Z.bak",
@@ -259,10 +259,10 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 		const manifest = readJson(join(stage, "manifest.json"));
 		expect(manifest.extensions.map((extension: { folder: string }) => extension.folder)).toEqual([
 			"ask-user-question",
+			"batch-runner",
 			"codex-tools",
 			"commit",
-			"pi-batch-runner",
-			"pi-schedule-prompt",
+			"schedule-prompt",
 			"shell-timeout",
 			"todo",
 		]);
@@ -283,7 +283,14 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 		expect(filesWithDependencies + 4).toBe(manifest.files);
 		expect(manifest.files).toBe(countFiles(stage));
 		expect(ownFiles).toBeLessThan(countFiles(stage));
-		expect(readFileSync(join(stage, "INSTALL.md"), "utf8")).toContain(`共 ${manifest.files} 个文件`);
+		const install = readFileSync(join(stage, "INSTALL.md"), "utf8");
+		expect(install).toContain(`共 ${manifest.files} 个文件`);
+		// A folder an earlier bundle left under a former name registers the same tools and
+		// commands as the renamed one, so INSTALL.md has it removed with the old layout.
+		for (const former of ["pi-batch-runner", "pi-schedule-prompt"]) {
+			expect(install).toContain(`"${former}"`);
+			expect(install).toContain(` ${former} `);
+		}
 		expect(
 			tree(stage)
 				.filter((file) => !file.includes("/"))
@@ -305,7 +312,7 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 	});
 
 	it("keeps the leftovers of a batch run and of the scheduler out of the bundle", () => {
-		const examples = join(copy, "extensions", "pi-batch-runner", "examples");
+		const examples = join(copy, "extensions", "batch-runner", "examples");
 		const leftovers = [
 			"tasks.example.md.progress.json",
 			"tasks.example.md.progress.json.done",
@@ -313,13 +320,13 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 			"tasks.example.md.report.md",
 		];
 		for (const leftover of leftovers) write(examples, leftover, "{}");
-		write(join(copy, "extensions", "pi-schedule-prompt"), ".pi/schedule-prompts.json", "{}");
+		write(join(copy, "extensions", "schedule-prompt"), ".pi/schedule-prompts.json", "{}");
 
 		const run = pack();
 		expect(run.status, run.stderr).toBe(0);
 
-		expect(tree(join(stage, "pi-batch-runner", "examples"))).toEqual(["tasks.example.md"]);
-		expect(existsSync(join(stage, "pi-schedule-prompt", ".pi"))).toBe(false);
+		expect(tree(join(stage, "batch-runner", "examples"))).toEqual(["tasks.example.md"]);
+		expect(existsSync(join(stage, "schedule-prompt", ".pi"))).toBe(false);
 		const tarball = join(copy, "dist", `pi-extensions-${readJson(join(repoRoot, "package.json")).version}.tar.gz`);
 		const listing = spawnSync("tar", ["-tzf", tarball], { encoding: "utf8" });
 		expect(listing.status, listing.stderr).toBe(0);
@@ -327,15 +334,15 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 	});
 
 	it("refuses to ship a dependency that resolved to another version than the one declared", () => {
-		const nanoid = join(copy, "extensions", "pi-schedule-prompt", "node_modules", "nanoid", "package.json");
+		const nanoid = join(copy, "extensions", "schedule-prompt", "node_modules", "nanoid", "package.json");
 		const manifest = readJson(nanoid);
 		manifest.version = "3.3.20";
 		writeFileSync(nanoid, JSON.stringify(manifest));
 
 		const run = pack();
 		expect(run.status).toBe(1);
-		expect(run.stderr).toContain("pi-schedule-prompt: dependency nanoid resolved to 3.3.20");
-		const declared = readJson(join(repoRoot, "extensions", "pi-schedule-prompt", "package.json")).dependencies.nanoid;
+		expect(run.stderr).toContain("schedule-prompt: dependency nanoid resolved to 3.3.20");
+		const declared = readJson(join(repoRoot, "extensions", "schedule-prompt", "package.json")).dependencies.nanoid;
 		expect(run.stderr).toContain(`package.json declares ${declared}`);
 		// Nothing half-built is left behind for the offline machine.
 		expect(existsSync(join(copy, "dist", "manifest.json"))).toBe(false);

@@ -5,5 +5,5 @@
 		// this setting; add new extensions to `include` once they pass it.
 		"noUncheckedIndexedAccess": true
 	},
-	"include": ["extensions/pi-batch-runner/**/*.ts"]
+	"include": ["extensions/batch-runner/**/*.ts"]
 }

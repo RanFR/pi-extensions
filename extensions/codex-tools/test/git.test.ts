@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { gitArguments } from "./fake-host.ts";
-import { commitTitle, defaultBranch, getWorkingTreeDiff, isGitRepo, localBranches, mergeBase, type ExecFn } from "../git.ts";
+import { commitTitle, defaultBranch, getWorkingTreeDiff, isGitRepo, localBranches, mergeBase, type ExecFn } from "../src/git.ts";
 
 type Answer = { stdout?: string; stderr?: string; code?: number; killed?: boolean; truncated?: boolean };
 const OK: Answer = {};
