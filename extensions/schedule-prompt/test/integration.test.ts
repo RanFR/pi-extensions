@@ -461,9 +461,20 @@ describe("pi host integration", () => {
 		// Markers are display-only: nothing was asked of the model on their behalf.
 		// The main session made exactly the requests the prompts account for — the slow
 		// one, the first prompt, the second prompt, its tool result — and none of them
-		// ended on an assistant message or carried marker text.
+		// ended on an assistant message or carried marker text. Which of the two prompts
+		// ran first is not pinned: pi runs the three tool calls of one turn in parallel,
+		// so the jobs are due in the same millisecond and are queued in either order.
 		const mainRequests = requests.slice(before).filter((r) => (r.tools ?? []).some((t) => t.function.name === "schedule_prompt"));
-		expect(mainRequests.map((r) => r.messages.at(-1)?.role)).toEqual(["user", "user", "user", "tool"]);
+		const roles = mainRequests.map((r) => r.messages.at(-1)?.role);
+		const prompts = mainRequests.map(lastUserText);
+		expect(mainRequests).toHaveLength(4);
+		expect(roles[0]).toBe("user");
+		expect(prompts[0]).toContain("SLOW PROMPT");
+		expect(prompts.filter((text) => text.includes("FIRST PROMPT"))).toHaveLength(1);
+		// The refused `add` is the tool result right after the prompt that tried it.
+		const recurseAt = prompts.findIndex((text) => text.includes("RECURSE HERE"));
+		expect(roles[recurseAt]).toBe("user");
+		expect(roles[recurseAt + 1]).toBe("tool");
 		for (const request of mainRequests) {
 			expect(lastUserText(request)).not.toMatch(/Scheduled|SUBAGENT_RESULT/);
 		}
