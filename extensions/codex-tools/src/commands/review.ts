@@ -14,6 +14,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { commitTitle, defaultBranch, isGitRepo, localBranches, mergeBase } from "../git.ts";
+import { RESPONSE_LANGUAGE } from "../language.ts";
 
 /** Review guidelines and output format appended to every review prompt. */
 const RUBRIC = `## Review guidelines
@@ -57,7 +58,11 @@ End with a section "## Verdict" containing:
 - **Overall**: "patch is correct" or "patch is incorrect" (correct implies existing code and tests will not break and no blocking bugs exist; ignore style/formatting/doc nits)
 - **Explanation**: 1-3 sentences justifying the verdict.
 
-Do not generate a fix for the findings.`;
+Do not generate a fix for the findings.
+
+## Language
+
+Write the review in ${RESPONSE_LANGUAGE}, whether the code, its comments and commit messages are in that language or not: every finding's title and explanation, and the verdict's explanation. Keep the output format exactly as specified above — the \`### [Pn]\` headings, the labels \`File\` and \`Confidence\`, the section name \`Verdict\`, and the Overall values \`patch is correct\` / \`patch is incorrect\` stay in English — and never translate code identifiers, file paths, commands or quoted code.`;
 
 /**
  * What to review: uncommitted changes, changes against a base branch, or the

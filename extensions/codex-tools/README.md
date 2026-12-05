@@ -21,7 +21,7 @@
 ```
 
 - 扩展先本地检查 `AGENTS.md` 是否已存在：存在则警告并返回，**不消耗模型调用**
-- 不存在则发送固定提示词，agent 探索仓库后写出标题为 "Repository Guidelines" 的文档（200–400 词，含项目结构 / 构建测试命令 / 代码风格 / 测试指南 / 提交与 PR 规范）
+- 不存在则发送固定提示词，agent 探索仓库后写出标题为「仓库指南」的文档（约 400–800 字，含项目结构 / 构建测试命令 / 代码风格 / 测试指南 / 提交与 PR 规范），用简体中文写，章节标题也是；命令、路径、工具名和代码标识符保持原样
 - 附加指令以 "Additional user instructions: ..." 追加到 prompt 末尾
 - agent 忙碌时消息自动排队（followUp），不打断当前回合
 
@@ -72,6 +72,7 @@
 - 每条发现：`### [P0–P3] 标题` + 文件：行范围 + 置信度 + 一段解释
 - 优先级：P0 阻塞必须修 · P1 紧急下周期 · P2 常规 · P3 低优先
 - 结尾 `## Verdict`：整体 "patch is correct / incorrect" + 1–3 句理由；不生成修复代码
+- 语言：标题、解释和结论用简体中文写；`[Pn]`、`File` / `Confidence`、`Verdict`、"patch is correct / incorrect" 这些固定标记，以及代码标识符、路径、命令和引用的代码保持原样
 
 **rubric 要点**（继承 codex 判定标准）：只报本次变更引入的、离散可操作的、作者知情后会修的问题；不报存量问题与投机性猜测；宁缺毋滥。
 
@@ -89,6 +90,7 @@
 
 - 取当前分支最近约 32 KB 的可见对话（用户/助手消息 + 工具调用单行摘要），截头保尾
 - 用当前会话模型、低推理力度单独调用，不影响主对话
+- 用简体中文写，不管对话本身是什么语言：摘要 60–200 字、不超过 300 字；代码标识符、路径、命令、报错信息和引用内容保持原样
 - 摘要区分 proposed / queued / implemented / tested / published / installed 状态，并保留未验证事项（如"修复未部署"）
 - `Next action` 仅在有真实的未回答问题、已约定下一步或明确解法时给出
 - TUI 下以 Markdown 浮层展示（Enter/Esc 关闭）；非 TUI 以通知展示
@@ -102,6 +104,10 @@
 - **/review 时 agent 正在跑别的**：审查 prompt 会排队，等当前回合结束后执行。
 - **模型返回的 recap JSON 解析失败**：自动回退为原文展示，不影响使用。
 
+## 输出语言
+
+`/init`、`/review`、`/recap` 三个命令的提示词本身是英文的（沿用 codex 的措辞，模型按英文指令执行最稳），输出语言则由 [`src/language.ts`](src/language.ts) 的 `RESPONSE_LANGUAGE` 统一指定，目前是简体中文；`/diff` 不调用模型。想换成别的语言，改这一处常量即可，三个命令都会跟着变。
+
 ## 维护
 
 源码在 [pi-extensions](https://github.com/RanFR/pi-extensions) 仓库的 `extensions/codex-tools/`，随全部扩展一起检查与打包：
@@ -109,12 +115,13 @@
 ```
 src/index.ts        # 入口：注册 4 个命令
 src/git.ts          # 共享 git 辅助（diff 计算、merge-base、分支检测）
+src/language.ts     # /init、/review、/recap 的输出语言（RESPONSE_LANGUAGE）
 src/commands/       # 每个命令一个模块
   init.ts           # /init
   diff.ts           # /diff（含全屏查看器组件）
   review.ts         # /review（目标解析 + rubric 构造）
   recap.ts          # /recap（对话提取 + 旁路模型调用 + 浮层展示）
-test/               # 单元测试（/diff、/review 与 git 辅助）
+test/               # 单元测试（/init、/recap、/review、/diff 与 git 辅助）
 package.json        # npm workspace 清单；pi.extensions 声明入口 ./src/index.ts
 LICENSE             # 本目录适用的 Apache-2.0 协议全文
 NOTICE              # 来源署名

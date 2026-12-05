@@ -35,6 +35,8 @@ export interface HostOptions {
 	hasUI?: boolean;
 	/** Whether the agent is idle; defaults to true. */
 	idle?: boolean;
+	/** The directory the command runs in; `/repo` by default. A command that looks at the file system gets a real one. */
+	cwd?: string;
 	git?: GitScript;
 	/** Answers to `ui.select`, consumed in order. `undefined` models a dismissed dialog. */
 	selects?: Array<string | undefined>;
@@ -44,6 +46,12 @@ export interface HostOptions {
 	confirm?: boolean;
 	/** Session entries returned by `sessionManager.getBranch()`. */
 	branch?: unknown[];
+	/** The session's model, as `ctx.model` reports it; unset models "no model selected". */
+	model?: unknown;
+	/** Whether `modelRegistry.hasConfiguredAuth()` says yes; defaults to false. */
+	auth?: boolean;
+	/** Answers `modelRegistry.complete`; defaults to an empty answer, so a test says what the model returns. */
+	complete?: (request: unknown, options: unknown) => Promise<unknown>;
 }
 
 export interface Host {
@@ -60,6 +68,8 @@ export interface Host {
 	statuses: Array<[key: string, text: string | undefined]>;
 	/** Git arguments of every invocation, without the leading `-c <config>` pairs. */
 	gitCalls: string[][];
+	/** Every `modelRegistry.complete` call with the model, the request and the options it was given. */
+	modelCalls: Array<{ model: unknown; request: unknown; options: unknown }>;
 	/** Components opened through `ui.custom`, oldest first. */
 	overlays: Component[];
 	/** Resolves the oldest open overlay with `value` (what its `done` callback receives). */
@@ -122,6 +132,7 @@ export function createHost(options: HostOptions = {}): { pi: ExtensionAPI; host:
 		confirmations: [],
 		statuses: [],
 		gitCalls: [],
+		modelCalls: [],
 		overlays: [],
 		closeOverlay: () => {},
 		renders: 0,
@@ -130,9 +141,17 @@ export function createHost(options: HostOptions = {}): { pi: ExtensionAPI; host:
 	const ctx = {
 		mode,
 		hasUI,
-		cwd: "/repo",
+		cwd: options.cwd ?? "/repo",
 		isIdle: () => options.idle ?? true,
+		model: options.model,
 		sessionManager: { getBranch: () => options.branch ?? [] },
+		modelRegistry: {
+			hasConfiguredAuth: () => options.auth ?? false,
+			complete: async (model: unknown, request: unknown, callOptions: unknown) => {
+				host.modelCalls.push({ model, request, options: callOptions });
+				return options.complete ? options.complete(request, callOptions) : { content: [] };
+			},
+		},
 		ui: {
 			notify: (message: string, type?: string) => {
 				host.notices.push({ message, type });

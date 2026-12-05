@@ -14,10 +14,12 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { RESPONSE_LANGUAGE } from "../language.ts";
 
 /**
  * Prompt sent into the session to generate the AGENTS.md contributor guide.
- * The model explores the repository and writes the file itself.
+ * The model explores the repository and writes the file itself, in
+ * {@link RESPONSE_LANGUAGE}.
  */
 const INIT_PROMPT = `Generate a file named AGENTS.md that serves as a contributor guide for this repository.
 
@@ -26,12 +28,13 @@ Follow the outline below, but adapt as needed — add sections if relevant, and 
 
 ## Document Requirements
 
-- Title the document "Repository Guidelines".
+- Title the document "仓库指南".
 - Use Markdown headings (#, ##, etc.) for structure.
-- Keep the document concise. 200-400 words is optimal.
+- Keep the document concise. 400-800 characters is optimal.
 - Keep explanations short, direct, and specific to this repository.
 - Provide examples where helpful (commands, directory paths, naming patterns).
 - Maintain a professional, instructional tone.
+- Write it in ${RESPONSE_LANGUAGE}, whether the code, its comments and commit messages are in that language or not.
 
 ## Recommended Sections
 
@@ -61,7 +64,9 @@ Follow the outline below, but adapt as needed — add sections if relevant, and 
 
 ### Optional
 
-Add other sections if relevant, such as Security & Configuration Tips, Architecture Overview, or Agent-Specific Instructions.`;
+Add other sections if relevant, such as Security & Configuration Tips, Architecture Overview, or Agent-Specific Instructions.
+
+Write the document in ${RESPONSE_LANGUAGE}, section headings included. Keep commands, paths, tool names, code identifiers and anything quoted exactly as they appear in the repository.`;
 
 /**
  * Registers the `/init` command.

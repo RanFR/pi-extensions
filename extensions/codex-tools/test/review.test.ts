@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { createHost, lastNotice, notARespository, repository, sentPrompt, type HostOptions } from "./fake-host.ts";
 import { registerReviewCommand } from "../src/commands/review.ts";
+import { RESPONSE_LANGUAGE } from "../src/language.ts";
 
 const MERGE_BASE = "cafe1234567890abcdef1234567890abcdef1234";
 
@@ -164,6 +165,19 @@ describe("/review: the picker", () => {
 		const blank = await setup({ git: repository(), selects: ["Specific commit..."], inputs: ["   "] });
 		await blank.command.handler("", blank.ctx);
 		expect(blank.sent).toHaveLength(0);
+	});
+});
+
+describe("/review: the prompt", () => {
+	it("asks for the review in the response language, and keeps the markers of the format as documented", async () => {
+		const host = await setup({ mode: "print", git: repository() });
+		await host.command.handler("", host.ctx);
+		const prompt = sentPrompt(host);
+		expect(prompt).toContain(`Write the review in ${RESPONSE_LANGUAGE}`);
+		// Prose is translated; what a reader greps for is not.
+		for (const marker of ["### [Pn]", "**File**", "**Confidence**", "## Verdict", "patch is correct", "patch is incorrect"]) {
+			expect(prompt).toContain(marker);
+		}
 	});
 });
 
