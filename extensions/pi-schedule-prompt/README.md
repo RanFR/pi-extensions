@@ -100,4 +100,4 @@ npm run pack         # offline bundle -> dist/
 
 ## About this fork
 
-Independent fork of [tintinweb/pi-schedule-prompt](https://github.com/tintinweb/pi-schedule-prompt) (branched at v0.4.1), maintained by [RanFR](https://github.com/RanFR) inside the [pi-extensions](https://github.com/RanFR/pi-extensions) monorepo, targeting pi 1.7.0. It does not track upstream. MIT license — see [LICENSE](LICENSE).
+Independent fork of [tintinweb/pi-schedule-prompt](https://github.com/tintinweb/pi-schedule-prompt) (branched at v0.4.1), maintained by [RanFR](https://github.com/RanFR) inside the [pi-extensions](https://github.com/RanFR/pi-extensions) monorepo, targeting pi 1.8.0. It does not track upstream. MIT license — see [LICENSE](LICENSE).

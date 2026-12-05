@@ -71,7 +71,7 @@ interface ActiveBatch {
 
 /**
  * Fresh context type received by session-switch callbacks
- * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2 nor 1.7.0 package root
+ * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2, 1.7.0 nor 1.8.0 package root
  * exports the type name, so it is derived structurally from newSession's
  * withSession callback signature.
  */
@@ -164,7 +164,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	pi.registerCommand("batch", {
 		description: "批处理：顺序执行清单中的提示词任务（/batch <清单.md> [选项] | stop | status）",
 		getArgumentCompletions: (prefix) => {
-			// Note: pi 1.7.0's getArgumentCompletions(prefix) still provides no
+			// Note: pi 1.8.0's getArgumentCompletions(prefix) still provides no
 			// session context, so the listing can only use process.cwd() (in the
 			// rare case where the session cwd differs from the extension process
 			// cwd, completions may not match — an upstream API limitation).

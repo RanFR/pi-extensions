@@ -1,6 +1,6 @@
 # pi-extensions
 
-[RanFR](https://github.com/RanFR) 的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.7.0**（`@earendil-works/pi-coding-agent@1.7.0`，精确锁定在根 `package.json`）。
+[RanFR](https://github.com/RanFR) 的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.8.0**（`@earendil-works/pi-coding-agent@1.8.0`，精确锁定在根 `package.json`）。
 
 ## 扩展一览
 
@@ -38,8 +38,8 @@
 
 ## 环境要求
 
-- Node.js ≥ 22.19.0（与 pi 1.7 一致）、npm
-- 本机安装 pi（`pi --version` 为 1.7.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
+- Node.js ≥ 22.19.0（与 pi 1.8 一致）、npm
+- 本机安装 pi（`pi --version` 为 1.8.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
 
 ## 开发
 
@@ -86,11 +86,11 @@ npm run check && npm run pack
 
 ## 跟进 pi 新版本
 
-1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。
+1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。pi-schedule-prompt 的 devDependency `@earendil-works/pi-agent-core` 要一起改成同一版本：两者不一致时 npm 会在 `extensions/pi-schedule-prompt/node_modules/` 下装第二份 pi-agent-core，它的测试里 `AgentMessage` 与 pi-coding-agent 自带的那份成了两个类型。
 2. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
 3. `npm run check`：类型错误和 `integration.test.ts` 会最先暴露 API 变化；按 pi 的 `CHANGELOG.md` 里 Breaking Changes 修。
 4. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。
-5. 核对 commit 扩展手抄的 pi 默认值：`commit/index.ts` 的 `conversationTurn()`（重试次数、退避、`httpIdleTimeoutMs`，对应 pi 的 `settings-defaults.ts` 与 `http-dispatcher.ts`）和 `commit/progress.ts` 的 `FRAMES` / `FRAME_MS`（对应 pi-tui 的 `loader.js`）。这些值 pi 没有导出，变了不会报类型错误。
+5. 核对 commit 扩展手抄的 pi 默认值：`commit/index.ts` 的 `conversationTurn()`（重试次数、退避、`httpIdleTimeoutMs`，对应 pi 的 `settings-defaults.ts` 与 `http-dispatcher.ts`）和 `commit/progress.ts` 的 `FRAMES` / `FRAME_MS`（对应 pi-tui 的 `components/loader.ts`）。这些值 pi 没有导出，变了不会报类型错误。
 6. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`，在 `CHANGELOG.md` 记一行，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
 
 ## 新增扩展

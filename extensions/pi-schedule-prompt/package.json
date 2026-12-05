@@ -15,7 +15,7 @@
 		"nanoid": "5.1.16"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-agent-core": "1.7.0"
+		"@earendil-works/pi-agent-core": "1.8.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",

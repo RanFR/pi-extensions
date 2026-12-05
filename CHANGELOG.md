@@ -4,6 +4,24 @@
 
 ## [未发布]
 
+## [1.3.0] - 2026-12-05
+
+跟进 pi 1.8.0。扩展没有需要修改的兼容性问题，各扩展目录的 `package.json` 版本保持不变（codex-tools 0.1.2、commit 0.1.1、pi-batch-runner 1.2.2、pi-schedule-prompt 0.7.2，ask-user-question / shell-timeout / todo 0.1.0）。验证环境改为 pi 1.8.0（已安装 release）；Node.js ≥ 22.19.0 不变（pi 1.8.0 的 `engines` 未变）。
+
+兼容性核对（均无问题）：
+
+- pi 1.8.0 的三条 Breaking Changes 都没被扩展用到：`getShellConfig()` 新增的 `commandTransport: "env"` / `SHELL_COMMAND_ENV_VAR`（没有扩展自己起 shell）、`SessionManager.open()` 的 `sessionDir` 语义（唯一的 `SessionManager` 调用是 pi-schedule-prompt 子代理的 `inMemory()`）、`openrouter-images` API 改名。
+- 不会报类型错误的行为变化逐项核对过：`Input.setValue()` 的光标改为移到末尾（扩展没用 `Input`，`Editor.setText()` 本来就是这样）；`tui.editor.deleteCharBackward` / `deleteCharForward` 的默认键位多了 `shift+backspace` / `shift+delete`（扩展没有自己比较这两个键）；pi-tui 新导出的 `decodePrintableKey()`（ask-user-question 的自由输入用的是 pi-tui 的 `Editor`，自动得到修复；列表导航走 `KeybindingsManager`，不受影响）；终端丢失时 pi 现在也会跑 `session_shutdown`（上限 5 s；pi-schedule-prompt 的清理只是停调度器和一次小文件写入）；同一 tick 内的第二个 `prompt()` 改为排队（扩展都走 `sendUserMessage` / `sendMessage`）。
+- `scripts/verify-bundle.mjs` 的 `PI_BUILT_IN_COMMANDS` 与 pi 1.8.0 的内置命令一致（24 个，自 1.7.0 未变）；commit 扩展手抄的默认值（`httpIdleTimeoutMs` 300000、`maxRetries` 3、`baseDelayMs` 2000、`maxRetryDelayMs` 60000、loader 的帧与 80 ms 间隔）与 1.8.0 一致，来源文件自 1.7.0 起未改动。
+- pi-ai 的可重试错误模式有增加（Bedrock `Throttling`、`upstream SSE stream failed`、Gemini `MALFORMED_RESPONSE`），`/commit` 的重试自动受益。
+
+打包与仓库：
+
+- `@earendil-works/pi-coding-agent` 1.7.0 → 1.8.0；pi-schedule-prompt 的 devDependency `@earendil-works/pi-agent-core` 同步到 1.8.0（两者不一致时 npm 会给 pi-schedule-prompt 装第二份 pi-agent-core）。README"跟进 pi 新版本"第 1 步补上了这一点，第 5 步的 `loader.js` 改为 `components/loader.ts`（文件的实际路径）。
+- README、pi-schedule-prompt 与 pi-batch-runner 的 README 里的 pi 版本改为 1.8.0；pi-batch-runner 的两条按版本描述 pi 行为的注释（`ReplacedSessionContext` 未从包根导出、`getArgumentCompletions(prefix)` 没有会话上下文）对 1.8.0 重新核实后补上版本号。
+- `npm audit` 报告 1 个 low：pi 1.8.0 锁定的 `minimatch@11.0.9`（GHSA-3924-r96c-gp9w）。它是 pi 自己的依赖，本仓库只在开发和测试里用到，离线包不带 pi，所以没有用 `overrides` 去改——那样测试跑的就不是离线机上的那份 pi 了。
+- 未接入：pi 1.8.0 新增的 `pi.appendUsage()` 可以把 pi-schedule-prompt 子代理的模型用量记入会话统计（页脚费用、`/session`），这次没有做。
+
 ## [1.2.0] - 2026-12-02
 
 1.1.0 之后的行为修复；打包与仓库的改动见下文"打包与仓库"。扩展目录的 `package.json` 版本随本次打包递增（均为 patch）：

@@ -40,7 +40,7 @@
 
 ### 环境要求
 
-- [pi](https://github.com/earendil-works/pi) ≥ 1.6.0（已验证至 1.7.0），TUI 交互模式（print / rpc / json 模式没有交互 UI，启动时会被拒绝）
+- [pi](https://github.com/earendil-works/pi) ≥ 1.6.0（已验证至 1.8.0），TUI 交互模式（print / rpc / json 模式没有交互 UI，启动时会被拒绝）
 - Node.js ≥ 22.19.0（与 pi 自身的最低要求一致）
 
 ### 安装
