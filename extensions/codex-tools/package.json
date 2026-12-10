@@ -1,6 +1,6 @@
 {
 	"name": "codex-tools",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"description": "从 codex CLI 移植的 /init、/diff、/review、/recap 斜杠命令",
