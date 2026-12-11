@@ -46,4 +46,4 @@ npm run pack       # 生成离线包到 dist/，含真实加载验证
 - pi 提供的包（`@earendil-works/pi-*`、`typebox`）写 `peerDependencies`（范围 `*`），不写 `dependencies`；运行时依赖用精确版本写 `dependencies`，不得含原生二进制或限定 `os` / `cpu`。
 - 新扩展须在 `EXPECTED` 登记工具与命令，否则 `npm run pack` 失败。
 - `package-lock.json` 只靠 `npm install` 更新（CI 用 `npm ci`）；`*.progress.json*`、`*.report.md` 等本地状态已 gitignore。
-- pi 源代码位于：`~/repos/pi` 下
+- pi 源代码位于：`~/repos/pi` 下，仅考虑适配最新的稳定版本的 pi。
