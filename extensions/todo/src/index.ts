@@ -144,6 +144,14 @@ export default function (pi: ExtensionAPI) {
 	const formatTodos = () => (todos.length ? todos.map((t) => `[${t.done ? "x" : " "}] #${t.id}: ${t.text}`).join("\n") : "No todos");
 
 	/**
+	 * The list as a tool result carries it. Results are stored in the session and read back
+	 * when the history changes, so a snapshot must not change with the live list: a plain
+	 * copy of the array still shared the items, and a later toggle flipped them inside every
+	 * earlier snapshot, which made a branch point show the list as it is now, not as it was.
+	 */
+	const snapshot = (): Todo[] => todos.map((todo) => ({ ...todo }));
+
+	/**
 	 * After compaction or branch summarization, the model's context no longer contains the todo
 	 * toolResults it knew the list from. Append a hidden custom message (still model-visible:
 	 * custom messages become user messages in the LLM context) carrying the full list.
@@ -175,7 +183,8 @@ export default function (pi: ExtensionAPI) {
 
 			const details = msg.details as TodoDetails | undefined;
 			if (details) {
-				todos = details.todos;
+				// Copies, for the same reason: the live list must not edit the stored snapshots.
+				todos = details.todos.map((todo) => ({ ...todo }));
 				nextId = details.nextId;
 			}
 		}
@@ -209,7 +218,7 @@ export default function (pi: ExtensionAPI) {
 						content: [{ type: "text", text: formatTodos() }],
 						details: {
 							action: "list",
-							todos: [...todos],
+							todos: snapshot(),
 							nextId,
 						} as TodoDetails,
 					};
@@ -220,7 +229,7 @@ export default function (pi: ExtensionAPI) {
 							content: [{ type: "text", text: "Error: text required for add" }],
 							details: {
 								action: "add",
-								todos: [...todos],
+								todos: snapshot(),
 								nextId,
 								error: "text required",
 							} as TodoDetails,
@@ -242,7 +251,7 @@ export default function (pi: ExtensionAPI) {
 						],
 						details: {
 							action: "add",
-							todos: [...todos],
+							todos: snapshot(),
 							nextId,
 						} as TodoDetails,
 					};
@@ -254,7 +263,7 @@ export default function (pi: ExtensionAPI) {
 							content: [{ type: "text", text: "Error: items required for set" }],
 							details: {
 								action: "set",
-								todos: [...todos],
+								todos: snapshot(),
 								nextId,
 								error: "items required",
 							} as TodoDetails,
@@ -277,7 +286,7 @@ export default function (pi: ExtensionAPI) {
 						],
 						details: {
 							action: "set",
-							todos: [...todos],
+							todos: snapshot(),
 							nextId,
 						} as TodoDetails,
 					};
@@ -289,7 +298,7 @@ export default function (pi: ExtensionAPI) {
 							content: [{ type: "text", text: "Error: id required for toggle" }],
 							details: {
 								action: "toggle",
-								todos: [...todos],
+								todos: snapshot(),
 								nextId,
 								error: "id required",
 							} as TodoDetails,
@@ -302,7 +311,7 @@ export default function (pi: ExtensionAPI) {
 							content: [{ type: "text", text: `Todo #${params.id} not found` }],
 							details: {
 								action: "toggle",
-								todos: [...todos],
+								todos: snapshot(),
 								nextId,
 								error: `#${params.id} not found`,
 							} as TodoDetails,
@@ -319,7 +328,7 @@ export default function (pi: ExtensionAPI) {
 						],
 						details: {
 							action: "toggle",
-							todos: [...todos],
+							todos: snapshot(),
 							nextId,
 						} as TodoDetails,
 					};
@@ -345,7 +354,7 @@ export default function (pi: ExtensionAPI) {
 						content: [{ type: "text", text: `Unknown action: ${params.action}` }],
 						details: {
 							action: "list",
-							todos: [...todos],
+							todos: snapshot(),
 							nextId,
 							error: `unknown action: ${params.action}`,
 						} as TodoDetails,
