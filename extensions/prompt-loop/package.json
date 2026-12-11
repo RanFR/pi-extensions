@@ -1,0 +1,31 @@
+{
+	"name": "prompt-loop",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "pi 定时循环执行扩展：按固定间隔检测空闲状态并重复执行给定提示词，支持最大次数与最长运行时间限制",
+	"keywords": [
+		"pi",
+		"extension",
+		"loop",
+		"repeat",
+		"tui",
+		"prompts"
+	],
+	"author": {
+		"name": "RanFR",
+		"url": "https://github.com/RanFR"
+	},
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./src/index.ts"
+		]
+	}
+}

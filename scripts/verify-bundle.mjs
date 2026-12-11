@@ -35,6 +35,7 @@ const EXPECTED = {
 	"codex-tools": { tools: [], commands: ["diff", "init", "recap", "review"] },
 	commit: { tools: [], commands: ["commit"] },
 	"batch-runner": { tools: [], commands: ["batch"] },
+	"prompt-loop": { tools: [], commands: ["loop"] },
 	"schedule-prompt": { tools: ["schedule_prompt"], commands: ["schedule-prompt"] },
 	"shell-timeout": { tools: [], commands: [] },
 	todo: { tools: ["todo"], commands: ["todos"] },
