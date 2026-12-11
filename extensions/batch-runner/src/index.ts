@@ -540,7 +540,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		};
 	}
 
-	/** dry-run preview. */
+	/** dry-run preview: output via notify so it scrolls naturally instead of pinning a permanent widget. */
 	function previewTasks(ctx: ExtensionCommandContext, listFile: string, tasks: ReturnType<typeof parseManifest>, startAt: number): void {
 		const lines: string[] = [];
 		lines.push(`── Batch preview · ${path.basename(listFile)} · ${tasks.length} tasks${startAt > 1 ? ` · starting at ${startAt}` : ""}`);
@@ -549,8 +549,8 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			const nameNote = t.name ? ` · session name: ${t.name}` : "";
 			lines.push(`${statusIcon(t.mode)} ${String(t.index).padStart(2, " ")} ${t.title}${skipNote}${nameNote}`);
 		}
-		ctx.ui.setWidget("batch-summary", lines);
-		ctx.ui.notify(`Dry run: ${tasks.length} tasks listed, none executed. Drop --dry-run to run them.`, "info");
+		lines.push(`Dry run: ${tasks.length} tasks listed, none executed. Drop --dry-run to run them.`);
+		ctx.ui.notify(lines.join("\n"), "info");
 	}
 
 	function statusIcon(mode: "new" | "continue"): string {

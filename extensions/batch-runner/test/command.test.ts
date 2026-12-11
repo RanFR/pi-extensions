@@ -426,7 +426,8 @@ describe("command layer: pi @ file-mention compatibility", () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("@list.md --dry-run", ctx);
 		expect(world.sent).toHaveLength(0);
-		expect(world.widgets.at(-1)?.[0]).toContain("Batch preview");
+		expect(world.widgets).toHaveLength(0);
+		expect(lastNotify(world).message).toContain("Batch preview");
 	});
 
 	it("@nope.md → Manifest not found, error cites the normalized (bare) path", async () => {
@@ -513,17 +514,18 @@ describe("command layer: dry-run preview", () => {
 		"",
 	].join("\n");
 
-	it("preview widget, session-name annotations, and notice; zero side effects", async () => {
+	it("preview notice, session-name annotations, no persistent widget, and zero side effects", async () => {
 		const { world, cmd, ctx } = await setup();
 		writeManifest(world, "list.md", NAMED_MANIFEST);
 		await cmd.handler("list.md --dry-run", ctx);
 
-		const widget = world.widgets.at(-1)!;
-		expect(widget[0]).toContain("Batch preview · list.md · 3 tasks");
-		expect(widget[1]).toBe("[new]  1 任务一");
-		expect(widget[2]).toContain("[continue]");
-		expect(widget[2]).toContain("任务二");
-		expect(widget[3]).toContain("session name: 专项");
+		expect(world.widgets).toHaveLength(0);
+		const lines = lastNotify(world).message.split("\n");
+		expect(lines[0]).toContain("Batch preview · list.md · 3 tasks");
+		expect(lines[1]).toBe("[new]  1 任务一");
+		expect(lines[2]).toContain("[continue]");
+		expect(lines[2]).toContain("任务二");
+		expect(lines[3]).toContain("session name: 专项");
 		expect(lastNotify(world).message).toContain("Dry run: 3 tasks listed, none executed");
 		expect(world.sent).toHaveLength(0);
 		expect(fs.existsSync(progressPath(world))).toBe(false);
@@ -534,9 +536,10 @@ describe("command layer: dry-run preview", () => {
 		writeManifest(world, "list.md", NAMED_MANIFEST);
 		await cmd.handler("list.md --dry-run --start 2", ctx);
 
-		const widget = world.widgets.at(-1)!;
-		expect(widget[0]).toContain("starting at 2");
-		expect(widget[1]).toContain("(skipped by --start)");
+		expect(world.widgets).toHaveLength(0);
+		const lines = lastNotify(world).message.split("\n");
+		expect(lines[0]).toContain("starting at 2");
+		expect(lines[1]).toContain("(skipped by --start)");
 		expect(world.sent).toHaveLength(0);
 	});
 
@@ -544,8 +547,9 @@ describe("command layer: dry-run preview", () => {
 		const { world, cmd, ctx } = await setup();
 		writeManifest(world, "my tasks.md", TWO_CONTINUE);
 		await cmd.handler('"my tasks.md" --dry-run', ctx);
-		const widget = world.widgets.at(-1)!;
-		expect(widget[0]).toContain("Batch preview · my tasks.md · 2 tasks");
+		expect(world.widgets).toHaveLength(0);
+		const lines = lastNotify(world).message.split("\n");
+		expect(lines[0]).toContain("Batch preview · my tasks.md · 2 tasks");
 	});
 });
 
