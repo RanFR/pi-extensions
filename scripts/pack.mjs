@@ -27,10 +27,10 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
 
 /**
@@ -120,7 +120,31 @@ const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 // Command line
 // ---------------------------------------------------------------------------
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+/**
+ * Whether this file is the program entry (`node scripts/pack.mjs`).
+ *
+ * Both sides are resolved to their real path first. Node loads the main module through
+ * symbolic links, so `import.meta.url` is the real path while `process.argv[1]` stays as
+ * typed: an absolute path that crosses a link (macOS temp dirs, /var -> /private/var) or
+ * uses a short name (Windows, RUNNER~1) did not compare equal, and the script exited 0
+ * without doing anything.
+ *
+ * @param {string | undefined} argv1 - `process.argv[1]`, the script path as it was given.
+ * @param {string} moduleUrl - `import.meta.url` of the module that asks.
+ * @returns {boolean}
+ */
+export function isMainModule(argv1, moduleUrl) {
+	if (!argv1) return false;
+	let entry;
+	try {
+		entry = realpathSync(resolve(argv1));
+	} catch {
+		return false;
+	}
+	return pathToFileURL(entry).href === pathToFileURL(realpathSync(fileURLToPath(moduleUrl))).href;
+}
+
+if (isMainModule(process.argv[1], import.meta.url)) {
 	const options = parseOptions(process.argv.slice(2));
 	/** @type {string[]} */
 	const problems = [];

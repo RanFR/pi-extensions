@@ -18,10 +18,19 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, join, relative } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { checkImports, checkPortable, copyExtension, countFiles, portableProblems, resolvePackageDir, walkAndCopy } from "../scripts/pack.mjs";
+import {
+	checkImports,
+	checkPortable,
+	copyExtension,
+	countFiles,
+	isMainModule,
+	portableProblems,
+	resolvePackageDir,
+	walkAndCopy,
+} from "../scripts/pack.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -215,6 +224,23 @@ describe("checkImports", () => {
 // The whole command, on a copy of this repository
 // ============================================================================
 
+describe("isMainModule", () => {
+	it("recognises the entry through a directory link or a short name, on either side, and nothing else", () => {
+		const root = tempDir("pi-ext-main-");
+		const script = write(root, "scripts/pack.mjs", "");
+		const link = join(root, "link");
+		symlinkSync(root, link, process.platform === "win32" ? "junction" : "dir");
+		const throughLink = join(link, "scripts", "pack.mjs");
+		const url = pathToFileURL(script).href;
+
+		expect(isMainModule(throughLink, url)).toBe(true);
+		expect(isMainModule(script, pathToFileURL(throughLink).href)).toBe(true);
+		expect(isMainModule(script, url)).toBe(true);
+		expect(isMainModule(join(root, "no-such.mjs"), url)).toBe(false);
+		expect(isMainModule(undefined, url)).toBe(false);
+	});
+});
+
 describe("npm run pack, end to end on a copy of this repository", () => {
 	let copy: string;
 	let stage: string;
@@ -238,8 +264,9 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 		return root;
 	}
 
-	function pack(): SpawnSyncReturns<string> {
-		return spawnSync(process.execPath, [join(copy, "scripts", "pack.mjs"), "--no-verify", "--keep-stage", "--pi", piPackage], {
+	/** @param entry - The script to run: the copy's own, or a path to it through a directory link. */
+	function pack(entry = join(copy, "scripts", "pack.mjs")): SpawnSyncReturns<string> {
+		return spawnSync(process.execPath, [entry, "--no-verify", "--keep-stage", "--pi", piPackage], {
 			cwd: copy,
 			encoding: "utf8",
 			env: { ...process.env, COPYFILE_DISABLE: "1" },
@@ -306,10 +333,26 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 		const listing = spawnSync("tar", ["-tzf", tarball], { encoding: "utf8" });
 		expect(listing.status, listing.stderr).toBe(0);
 		const archived = listing.stdout
-			.split("\n")
+			.split(/\r?\n/)
 			.filter((entry) => entry && !entry.endsWith("/"))
 			.sort();
 		expect(archived).toEqual(tree(stage));
+	});
+
+	it("runs, instead of exiting silently, when the path it is invoked through crosses a directory link", () => {
+		// Regression: the entry guard compared process.argv[1] as typed with import.meta.url, which
+		// Node resolves through symbolic links. An absolute path that crosses one — macOS temp
+		// dirs (/var -> /private/var), Windows short names (RUNNER~1) — therefore did not match, and
+		// the script exited 0 before doing anything: no output, no dist/.
+		const link = join(dirname(copy), `${basename(copy)}-link`);
+		// A junction is the one kind of directory link Windows lets a plain user create.
+		symlinkSync(copy, link, process.platform === "win32" ? "junction" : "dir");
+		const run = pack(join(link, "scripts", "pack.mjs"));
+		rmSync(link, { force: true });
+
+		expect(run.status, `${run.stdout}${run.stderr}`.trim()).toBe(0);
+		expect(run.stdout).not.toBe("");
+		expect(existsSync(join(stage, "manifest.json"))).toBe(true);
 	});
 
 	it("keeps the leftovers of a batch run and of the scheduler out of the bundle", () => {

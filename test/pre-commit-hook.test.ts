@@ -14,26 +14,41 @@ const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const FORMATTED = "export const answer = 42;\n";
 const UNFORMATTED = "export const answer=42;\n";
 
+/** The environment every git call in this file runs with: the user's global config replaced by an empty one. */
+function gitEnv(): NodeJS.ProcessEnv {
+	// A `commit.gpgsign` or `core.hooksPath` in the user's global config must not decide this test,
+	// so it is replaced through a real empty file rather than `/dev/null`. The system config is
+	// left alone on purpose: that is where a machine keeps settings git relies on to run at all
+	// (GitHub's Windows runners: autocrlf, safe.directory). On those runners every `git commit`
+	// here exited 128 while the same commands in `repository()`, run with the ambient config,
+	// succeeded; the override was the only difference.
+	return { ...process.env, GIT_CONFIG_GLOBAL: isolatedConfig };
+}
+
 /** What `git commit` said, with the hooks enabled. */
 function commit(root: string): { status: number | null; output: string } {
-	const result = spawnSync("git", ["commit", "-m", "work"], {
-		cwd: root,
-		encoding: "utf8",
-		env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
-	});
+	const result = spawnSync("git", ["commit", "-m", "work"], { cwd: root, encoding: "utf8", env: gitEnv() });
 	return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
+/** Asserts the exit status; anything else is reported with everything git printed. */
+function expectStatus(result: { status: number | null; output: string }, expected: number): void {
+	expect(result.status, `git commit exited with ${result.status}, expected ${expected}. git said:\n${result.output.trimEnd()}`).toBe(expected);
+}
+
+let isolatedConfig: string;
 const roots: string[] = [];
 afterAll(() => {
-	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+	// Retries: on Windows a hook's child processes or the antivirus scanner can still hold the
+	// directory for a moment after git has exited (EBUSY / EPERM on the first try).
+	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 /** A repository with this repository's hook, its tooling one directory up, and nothing staged. */
 function repository(): string {
 	const root = mkdtempSync(join(tmpdir(), "pi-hook-test-"));
 	roots.push(root);
-	const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+	const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8", env: gitEnv() });
 	git(["init", "--quiet"]);
 	git(["config", "user.email", "test@example.com"]);
 	git(["config", "user.name", "test"]);
@@ -57,6 +72,10 @@ describe("pre-commit hook", () => {
 		// Skipped rather than failed where git cannot run a hook (no sh): this is about the hook's logic.
 		const probe = spawnSync("git", ["--version"]);
 		if (probe.status !== 0) throw new Error("git is required for this test");
+		const dir = mkdtempSync(join(tmpdir(), "pi-hook-config-"));
+		roots.push(dir);
+		isolatedConfig = join(dir, "gitconfig");
+		writeFileSync(isolatedConfig, "");
 	});
 
 	it("passes a commit whose staged files are formatted and identical to the working copy", () => {
@@ -64,7 +83,7 @@ describe("pre-commit hook", () => {
 		const file = join(dir, "a.ts");
 		writeFileSync(file, FORMATTED);
 		spawnSync("git", ["add", "a.ts"], { cwd: dir });
-		expect(commit(dir)).toMatchObject({ status: 0 });
+		expectStatus(commit(dir), 0);
 	});
 
 	it("refuses a commit that would carry an unformatted file, however clean the working copy looks", () => {
@@ -76,7 +95,7 @@ describe("pre-commit hook", () => {
 		spawnSync("git", ["add", "b.ts"], { cwd: dir });
 		writeFileSync(file, FORMATTED);
 		const result = commit(dir);
-		expect(result.status).toBe(1);
+		expectStatus(result, 1);
 		expect(result.output).toContain("differ from their working copy");
 		expect(spawnSync("git", ["log", "-1", "--format=%s"], { cwd: dir, encoding: "utf8" }).stdout.trim()).toBe("setup");
 	});
@@ -88,7 +107,7 @@ describe("pre-commit hook", () => {
 		spawnSync("git", ["add", "c.ts"], { cwd: dir });
 		writeFileSync(file, UNFORMATTED);
 		const result = commit(dir);
-		expect(result.status).toBe(1);
+		expectStatus(result, 1);
 		expect(result.output).toContain("extensions/todo/c.ts");
 		expect(result.output).toContain("git add");
 	});
@@ -99,6 +118,6 @@ describe("pre-commit hook", () => {
 		writeFileSync(file, FORMATTED);
 		spawnSync("git", ["add", "d.ts"], { cwd: dir });
 		rmSync(file);
-		expect(commit(dir).status).toBe(1);
+		expectStatus(commit(dir), 1);
 	});
 });
