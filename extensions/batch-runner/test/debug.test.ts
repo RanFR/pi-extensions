@@ -52,8 +52,10 @@ describe("debug log (src/debug.ts)", () => {
 	it("lives in the OS temp directory, which exists on every platform", () => {
 		// Regression: the path was hard-coded to `/tmp/<log file name>`, which
 		// Windows does not have, so the log was silently never written there.
-		expect(debugLogPath()).toBe(path.join(os.tmpdir(), "batch-runner-debug.log"));
-		expect(fs.existsSync(path.dirname(debugLogPath()))).toBe(true);
-		expect(debugLogPath().includes("/tmp/")).toBe(process.platform !== "win32");
+		// That directory is /tmp on Linux, /var/folders/… on macOS and %TEMP% on
+		// Windows; the only thing that holds everywhere is that it can be written.
+		const log = debugLogPath();
+		expect(log).toBe(path.join(os.tmpdir(), "batch-runner-debug.log"));
+		fs.accessSync(path.dirname(log), fs.constants.W_OK);
 	});
 });
