@@ -133,6 +133,17 @@ describe("parseManifest", () => {
 		const tasks = parseManifest("---\nA\na\n---\nB\nb\n---\nC\nc\n---\nD\nd\n");
 		expect(tasks.map((t) => t.index)).toEqual([1, 2, 3, 4]);
 	});
+
+	it("ignores leading blank lines between --- and mode markers (e.g. Prettier-formatted Markdown)", () => {
+		const tasks = parseManifest(
+			"---\n\n[new] 重构数据导入模块\n正文一\n\n---\n\n  \n[continue] 补充导入模块边界测试\n正文二\n\n---\n\n[new]\nname: 数据导出专项\n优化导出模块性能\n正文三\n",
+		);
+		expect(tasks).toEqual([
+			{ index: 1, mode: "new", title: "重构数据导入模块", name: undefined, prompt: "正文一" },
+			{ index: 2, mode: "continue", title: "补充导入模块边界测试", name: undefined, prompt: "正文二" },
+			{ index: 3, mode: "new", title: "优化导出模块性能", name: "数据导出专项", prompt: "正文三" },
+		]);
+	});
 });
 
 describe("tokenizeArgs", () => {
@@ -245,5 +256,11 @@ describe("parseManifest: example-file guard (examples/tasks.example.md contract)
 		expect(tasks[3]!.title).toBe("优化导出模块性能");
 		// All task prompts are non-empty.
 		expect(tasks.every((t) => t.prompt.length > 0)).toBe(true);
+	});
+
+	it("the example manifest with blank lines after --- (Prettier-formatted) parses identically", () => {
+		const raw = fs.readFileSync(new URL("../examples/tasks.example.md", import.meta.url), "utf-8");
+		const formatted = raw.replace(/^---$/gm, "---\n");
+		expect(parseManifest(formatted)).toEqual(parseManifest(raw));
 	});
 });

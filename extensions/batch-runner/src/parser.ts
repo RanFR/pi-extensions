@@ -4,8 +4,9 @@
  * Format spec:
  * - Entries are separated by a lone `---` line (surrounding whitespace allowed);
  *   everything before the first `---` is ignored (may hold batch notes);
- * - If an entry's first line matches ^[new] or ^[continue] (case-insensitive)
- *   it is a mode-marker line; without a marker the default mode is "new";
+ * - If an entry's first non-empty line matches ^[new] or ^[continue]
+ *   (case-insensitive) it is a mode-marker line; leading blank lines after
+ *   `---` are ignored; without a marker the default mode is "new";
  *   Chinese markers ([新会话] / [继续]) are NOT recognized — such text is kept
  *   verbatim as (part of) the title;
  * - Non-empty text after the marker = task title; without a marker, the first
@@ -84,13 +85,16 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 	let sessionName: string | undefined;
 	let cursor = 0;
 
+	// Skip leading blank lines (e.g. when a Markdown formatter inserts a blank line after `---`).
+	while (cursor < entryLines.length && (entryLines[cursor] ?? "").trim() === "") cursor++;
+
 	// (1) Optional mode-marker line.
-	const first = entryLines[0] ?? "";
+	const first = entryLines[cursor] ?? "";
 	const markerMatch = MARKER_RE.exec(first);
 	if (markerMatch) {
 		mode = normalizeMode(markerMatch[1] ?? "");
 		explicitTitle = (markerMatch[2] ?? "").trim();
-		cursor = 1;
+		cursor++;
 
 		// (2) Bare marker line: the title may come after future reserved-field lines.
 		if (explicitTitle === "") {
@@ -126,7 +130,6 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 		}
 	} else {
 		// (3) No marker: first non-empty line = title.
-		while (cursor < entryLines.length && (entryLines[cursor] ?? "").trim() === "") cursor++;
 		if (cursor < entryLines.length) {
 			explicitTitle = (entryLines[cursor] ?? "").trim();
 			cursor++;
