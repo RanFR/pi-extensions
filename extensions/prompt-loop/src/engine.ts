@@ -10,6 +10,12 @@ import type { LoopConfig, LoopPhase, LoopSessionLeg, LoopSnapshot, LoopStopReaso
 import { formatStatusText, formatWidgetLines, STATUS_KEY, WIDGET_KEY } from "./widget.ts";
 
 const UI_REFRESH_MS = 1_000;
+/**
+ * How long after the host let go of a prompt a run may take to show up. pi's promise for a
+ * prompt resolves when the run is over, and settles first; a prompt it refused resolves at
+ * once and no run ever follows. This gap tells the two apart.
+ */
+const START_GRACE_MS = 500;
 
 const SYSTEM_TIMERS: LoopTimers = {
 	now: () => Date.now(),
@@ -40,6 +46,10 @@ export class LoopEngine {
 	private runsErrored = 0;
 	private inFlight = false;
 	private dispatching = false;
+	/** A `--new` replacement is in flight: the current leg is pi's old command context, which pi has already invalidated. */
+	private replacing = false;
+	/** Whether the leg may still be used: false after a replacement failed after pi had torn the old session down. */
+	private legUsable = true;
 	private nextCheckAt: number | undefined;
 	private stopReason: LoopStopReason | undefined;
 	private pendingStopReason: LoopStopReason | undefined;
@@ -47,6 +57,7 @@ export class LoopEngine {
 	private pollTimer: ReturnType<typeof setInterval> | undefined;
 	private durationTimer: ReturnType<typeof setTimeout> | undefined;
 	private uiTimer: ReturnType<typeof setInterval> | undefined;
+	private startTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(opts: LoopEngineOptions) {
 		this.config = opts.config;
@@ -142,6 +153,13 @@ export class LoopEngine {
 	requestStop(immediate: boolean): boolean {
 		if (this.phase === "stopped") return false;
 
+		// Mid-replacement there is no context left to talk to; withSession finishes the stop on the new one.
+		if (this.replacing) {
+			this.phase = "stopping";
+			this.pendingStopReason = "manual-stop";
+			return true;
+		}
+
 		if (immediate) {
 			const wasInFlight = this.inFlight;
 			this.finalize("manual-stop", this.buildSummaryMessage("manual-stop"));
@@ -176,6 +194,8 @@ export class LoopEngine {
 
 	private onDurationExpired(): void {
 		if (this.phase === "stopped") return;
+		// Mid-replacement: the run about to start settles, and onSettled ends the loop on this.
+		if (this.replacing) return;
 		this.clearPollAndDurationTimers();
 
 		if (this.inFlight) {
@@ -189,7 +209,7 @@ export class LoopEngine {
 	}
 
 	private onTick(): void {
-		if (this.phase === "stopped") return;
+		if (this.phase === "stopped" || this.replacing) return;
 		this.nextCheckAt = this.timers.now() + this.config.intervalMs;
 
 		if (this.isDurationExpired()) {
@@ -220,6 +240,15 @@ export class LoopEngine {
 		void this.dispatchRun();
 	}
 
+	/**
+	 * Starts one run: in the current session, or in a fresh one when `--new` is set.
+	 *
+	 * A `--new` replacement is the delicate part. pi invalidates the command context this
+	 * engine is holding as soon as it tears the old session down, and only hands over the new
+	 * session's context later, in `withSession`. In between nothing may touch the leg — the
+	 * UI refresh and poll timers included, since pi throws on a stale context and an
+	 * exception from a timer takes the whole TUI down. `replacing` keeps them off.
+	 */
 	private async dispatchRun(): Promise<void> {
 		if (this.phase === "stopped" || this.phase === "stopping" || this.dispatching) return;
 
@@ -229,29 +258,64 @@ export class LoopEngine {
 		this.phase = "running";
 		this.refreshUI();
 
+		// Set once a replacement handed over the new session's context.
+		let replaced = false;
 		try {
 			if (this.config.newSession) {
-				const result = await this.leg.newSession({
-					withSession: (fresh) => {
-						this.leg = fresh;
-						if (this.phase === "stopped") return;
-						this.leg.sendPrompt(this.config.prompt);
-					},
-				});
+				this.replacing = true;
+				let result: { cancelled?: boolean } | undefined;
+				try {
+					result = await this.leg.newSession({
+						withSession: (fresh) => {
+							replaced = true;
+							this.leg = fresh;
+							this.replacing = false;
+							if (this.phase === "stopped") return;
+							if (this.phase === "stopping") {
+								// Stopped while the replacement was in flight.
+								const reason = this.pendingStopReason ?? "manual-stop";
+								this.finalize(reason, this.buildSummaryMessage(reason));
+								return;
+							}
+							return this.awaitRun(this.leg.sendPrompt(this.config.prompt));
+						},
+					});
+				} finally {
+					this.replacing = false;
+				}
 				if (result?.cancelled) {
 					this.inFlight = false;
 					this.finalize("aborted", "Prompt loop stopped: new session was cancelled.");
 					return;
 				}
 			} else {
-				this.leg.sendPrompt(this.config.prompt);
+				await this.awaitRun(this.leg.sendPrompt(this.config.prompt));
 			}
 		} catch (err) {
+			if (!this.inFlight) {
+				// The run happened and already settled (onSettled counted it); this is only its
+				// error report arriving late through the same promise.
+				return;
+			}
 			this.inFlight = false;
 			this.runsCompleted += 1;
 			this.runsErrored += 1;
+
+			if (this.config.newSession && !replaced) {
+				// pi tears the old session down before it builds the new one, and it reports a
+				// failed replacement itself. What is left of this loop has no context to use.
+				this.legUsable = false;
+				this.finalize("aborted", undefined);
+				return;
+			}
+
+			// The host refused the prompt outright (no model selected, ...): no run exists, so
+			// nothing will settle it. Say so, and let the next interval try again.
 			const message = err instanceof Error ? err.message : String(err);
-			this.leg.ui.notify(`Prompt loop failed to dispatch run #${this.runsStarted}: ${message}`, "error");
+			this.leg.ui.notify(
+				`Prompt loop run #${this.runsStarted} was not started: ${message}. Check the model (/model) and the provider login (/login); the loop tries again on the next interval.`,
+				"error",
+			);
 			if (this.config.maxCount !== undefined && this.runsCompleted >= this.config.maxCount) {
 				this.finalize("max-count", this.buildSummaryMessage("max-count"));
 			} else if (this.isDurationExpired()) {
@@ -264,6 +328,28 @@ export class LoopEngine {
 			if (this.isActive()) {
 				this.refreshUI();
 			}
+		}
+	}
+
+	/**
+	 * Waits for a dispatched run. The leg's promise ends when the run is over, which onSettled
+	 * has counted by then, or rejects when the host refused the prompt. A host that only
+	 * reports a refusal elsewhere (pi.sendUserMessage) resolves at once instead, with nothing
+	 * to settle: that is caught here, after a grace period, and reported as a refusal.
+	 */
+	private async awaitRun(dispatch: Promise<void>): Promise<void> {
+		await dispatch;
+		while (this.inFlight && this.phase !== "stopped") {
+			await new Promise<void>((resolve) => {
+				this.startTimer = this.timers.setTimeout(() => {
+					this.startTimer = undefined;
+					resolve();
+				}, START_GRACE_MS);
+			});
+			if (!this.inFlight) return;
+			// Still queued behind a turn of the user's (see `followUp`): it will start after that one.
+			if (this.leg.hasPendingMessages()) continue;
+			throw new Error("the session took the prompt but started no run (no model or API key selected?)");
 		}
 	}
 
@@ -280,6 +366,10 @@ export class LoopEngine {
 
 	private clearAllTimers(): void {
 		this.clearPollAndDurationTimers();
+		if (this.startTimer !== undefined) {
+			this.timers.clearTimeout(this.startTimer);
+			this.startTimer = undefined;
+		}
 		if (this.uiTimer !== undefined) {
 			this.timers.clearInterval(this.uiTimer);
 			this.uiTimer = undefined;
@@ -287,7 +377,9 @@ export class LoopEngine {
 	}
 
 	private refreshUI(): void {
-		if (this.phase === "stopped") return;
+		// Mid-replacement the leg is a context pi has invalidated: touching it throws, and from
+		// a timer that takes the whole TUI down.
+		if (this.phase === "stopped" || this.replacing) return;
 		const snap = this.getSnapshot();
 		const now = this.timers.now();
 		this.leg.ui.setStatus(STATUS_KEY, formatStatusText(snap, now));
@@ -307,7 +399,7 @@ export class LoopEngine {
 		this.stopReason = reason;
 		this.endedAt = this.timers.now();
 
-		if (reason !== "shutdown") {
+		if (reason !== "shutdown" && this.legUsable) {
 			this.leg.ui.setStatus(STATUS_KEY, undefined);
 			this.leg.ui.setWidget(WIDGET_KEY, undefined);
 			if (notifyMessage) {

@@ -63,7 +63,11 @@ function adaptFreshLeg(fresh: ReplacedSessionContext): LoopSessionLeg {
 		hasPendingMessages: () => fresh.hasPendingMessages(),
 		abort: () => fresh.abort(),
 		getLastAssistantStopReason: () => extractLastAssistantStopReason(fresh.sessionManager.getBranch()),
-		sendPrompt: (prompt) => fresh.sendUserMessage(prompt),
+		sendPrompt: async (prompt) => {
+			if (!fresh.model) throw new Error("No model selected");
+			// This context's own sendUserMessage rejects when pi refuses the prompt.
+			await fresh.sendUserMessage(prompt, { deliverAs: "followUp" });
+		},
 		ui: {
 			notify: (message, type) => fresh.ui.notify(message, type),
 			setStatus: (key, text) => fresh.ui.setStatus(key, text),
@@ -90,7 +94,14 @@ function adaptCommandLeg(pi: ExtensionAPI, ctx: ExtensionCommandContext): LoopSe
 		hasPendingMessages: () => ctx.hasPendingMessages(),
 		abort: () => ctx.abort(),
 		getLastAssistantStopReason: () => extractLastAssistantStopReason(ctx.sessionManager.getBranch()),
-		sendPrompt: (prompt) => pi.sendUserMessage(prompt),
+		sendPrompt: async (prompt) => {
+			// The refusals pi makes up front are checked here: pi.sendUserMessage only reports a
+			// refusal elsewhere and resolves, which left the loop waiting for a run that never
+			// started. `followUp` queues the prompt behind a turn the user is typing instead of
+			// refusing it as "already processing".
+			if (!ctx.model) throw new Error("No model selected");
+			await pi.sendUserMessage(prompt, { deliverAs: "followUp" });
+		},
 		ui: {
 			notify: (message, type) => ctx.ui.notify(message, type),
 			setStatus: (key, text) => ctx.ui.setStatus(key, text),

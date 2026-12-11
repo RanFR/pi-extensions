@@ -53,7 +53,12 @@ export interface LoopSessionLeg {
 	hasPendingMessages(): boolean;
 	abort(): void;
 	getLastAssistantStopReason(): string | undefined;
-	sendPrompt(prompt: string): void;
+	/**
+	 * Sends the prompt. Resolves once the run is over; rejects when the host refused it
+	 * outright (no model selected, ...), in which case no run exists and nothing will
+	 * settle it.
+	 */
+	sendPrompt(prompt: string): Promise<void>;
 	ui: LoopUI;
 	newSession(opts: { withSession: (fresh: LoopSessionLeg) => void | Promise<void> }): Promise<{ cancelled?: boolean }>;
 }

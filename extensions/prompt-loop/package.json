@@ -1,6 +1,6 @@
 {
 	"name": "prompt-loop",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"type": "module",
 	"description": "pi 定时循环执行扩展：按固定间隔检测空闲状态并重复执行给定提示词，支持最大次数与最长运行时间限制",
