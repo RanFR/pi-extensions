@@ -55,7 +55,38 @@ async function until(predicate: () => boolean | Promise<boolean>, message: strin
 	throw new Error(`Timed out waiting for: ${message}`);
 }
 
+/**
+ * Waits until the main session is idle and has stayed idle for `stableMs`.
+ *
+ * One `isIdle` sample proves nothing: pi ends a run before it starts the next queued
+ * prompt, and a scheduled job's reply is still streaming when its request has been
+ * counted. On a loaded runner the next `session.prompt()` or `session.reload()` then
+ * hit a session that was busy after all ("Agent is already processing", "Wait for the
+ * current response to finish"), so the tests hand over only from a quiet session.
+ */
+async function quiescent(session: AgentSession, requests: unknown[], stableMs = 400): Promise<void> {
+	// Idle, and nothing added to the conversation or asked of the model since the last check.
+	let seen = `${session.messages.length}/${requests.length}`;
+	let quietSince = Date.now();
+	await until(
+		async () => {
+			const now = `${session.messages.length}/${requests.length}`;
+			if (!session.isIdle || now !== seen) {
+				seen = now;
+				quietSince = Date.now();
+				return false;
+			}
+			return Date.now() - quietSince >= stableMs;
+		},
+		"the main session to be idle and to stay idle",
+		20_000,
+	);
+}
+
 describe("pi host integration", () => {
+	// One host for the whole file: the first test boots it, the later ones inherit its jobs
+	// and its conversation. They build on each other and must run in order and one at a
+	// time (vitest's default; `--sequence.shuffle` or `sequence.concurrent` do not apply here).
 	let root: string;
 	let cwd: string;
 	let agentDir: string;
@@ -412,6 +443,8 @@ describe("pi host integration", () => {
 		expect(last?.isError).toBe(false);
 		await until(() => userRequests("Say OK").length === 2, "job scheduled after a fire to run");
 		expect(job("after-fire")).toMatchObject({ enabled: false, lastStatus: "success", runCount: 1 });
+		// The request is counted when it arrives; its reply is still streaming now.
+		await quiescent(session, requests);
 	}, 30_000);
 
 	it("a subagent job whose model call fails is recorded as an error, not as a run without output", async () => {
@@ -435,6 +468,9 @@ describe("pi host integration", () => {
 		// Three jobs fire while the slow run below is streaming. pi appends their
 		// markers when that turn ends and then runs the two prompts one after another,
 		// so the second prompt's user message sits a whole turn away from its marker.
+		// They must fire into the slow run, not into whatever the previous test left
+		// streaming, and the slow run must be the next thing the session does.
+		await quiescent(session, requests);
 		const toolResultsBefore = session.messages.filter(isScheduleToolResult).length;
 		await session.prompt("add busy trio", { source: "interactive" });
 		expect(session.messages.filter(isScheduleToolResult)).toHaveLength(toolResultsBefore + 3);
@@ -443,7 +479,7 @@ describe("pi host integration", () => {
 		const before = requests.length;
 		// Resolves once the run — the slow reply and both follow-up prompts — is over.
 		await session.prompt("SLOW PROMPT", { source: "interactive" });
-		await until(() => session.isIdle, "main session to settle");
+		await quiescent(session, requests);
 
 		// Each job ran exactly once while the session was busy.
 		expect(job("busy-sub")).toMatchObject({ enabled: false, lastStatus: "success" });
@@ -480,9 +516,11 @@ describe("pi host integration", () => {
 		}
 		// The subagent job ran in its own session meanwhile.
 		expect(requests.slice(before).filter((r) => lastUserText(r).includes("subagent ping"))).toHaveLength(1);
+		await quiescent(session, requests);
 	}, 40_000);
 
 	it("reloads cleanly, keeps the jobs a person paused, and stops all scheduling on shutdown", async () => {
+		await quiescent(session, requests);
 		await session.reload();
 		expect(extensionErrors).toEqual([]);
 
