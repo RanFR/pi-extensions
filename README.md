@@ -1,6 +1,6 @@
 # pi-extensions
 
-自用的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.9.0**。
+自用的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.9.1**。
 
 ## 扩展一览
 
@@ -13,6 +13,7 @@
 | [commit](extensions/commit/)                       | 命令 `/commit`                                                 | 一次低推理模型调用生成 Conventional Commits 消息并提交；`/commit check` 先审阅                      | 无                 |
 | [batch-runner](extensions/batch-runner/)           | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                     | 无                 |
 | [schedule-prompt](extensions/schedule-prompt/)     | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行             | `croner`、`nanoid` |
+| [prompt-loop](extensions/prompt-loop/)             | 命令 `/loop`                                                   | 按固定间隔检测会话是否空闲，空闲时重复发送给定提示词（次数 / 时长上限、温和收尾、`--new` 开新会话） | 无                 |
 
 每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。
 
@@ -39,13 +40,13 @@
 ## 环境要求
 
 - Node.js ≥ 22.19.0（与 pi 1.9 一致）、npm
-- 本机安装 pi（`pi --version` 为 1.9.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
+- 本机安装 pi（`pi --version` 为 1.9.1）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
 
 ## 开发
 
 ```bash
 npm install            # 安装 pi 类型/运行时、vitest、prettier、biome，以及各扩展声明的运行时依赖（croner、nanoid）
-npm run link           # symlink 7 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
+npm run link           # symlink 8 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
 # 在 pi 会话里 /reload；改代码后即时生效，不需要复制
 npm run check          # format:check → lint → typecheck → knip → test，推送前必须全绿
 ```
@@ -73,7 +74,7 @@ CI（`.github/workflows/ci.yml`）在 Linux / Windows / macOS × Node 22 / 24 / 
 npm run check && npm run pack
 ```
 
-产物在 `dist/`：`pi-extensions-<版本>.tar.gz`（Windows 11 自带的 `tar` 可直接解压）、同内容的 `.zip`（装了 `zip` 时）、各自的 `.sha256`、`manifest.json`（记录验证所用的 pi 版本）。包内是 7 个扩展目录 + `INSTALL.md` + `LICENSE` + `THIRD_PARTY_LICENSES.md` + `manifest.json`，解压到 `%USERPROFILE%\.pi\agent\extensions\` 即完成安装，不需要 npm、网络或改 `settings.json`。完整的 Windows 11 / Linux / macOS 步骤、旧布局清理与排错见包内 `INSTALL.md`。
+产物在 `dist/`：`pi-extensions-<版本>.tar.gz`（Windows 11 自带的 `tar` 可直接解压）、同内容的 `.zip`（装了 `zip` 时）、各自的 `.sha256`、`manifest.json`（记录验证所用的 pi 版本）。包内是 8 个扩展目录 + `INSTALL.md` + `LICENSE` + `THIRD_PARTY_LICENSES.md` + `manifest.json`，解压到 `%USERPROFILE%\.pi\agent\extensions\` 即完成安装，不需要 npm、网络或改 `settings.json`。完整的 Windows 11 / Linux / macOS 步骤、旧布局清理与排错见包内 `INSTALL.md`。
 
 `npm run pack` 在打包前做的事，任何一项失败都不会产出包：
 
@@ -95,7 +96,7 @@ npm run check && npm run pack
 
 ## 新增扩展
 
-1. 按统一布局建目录（7 个扩展一致，`test/conventions.test.ts` 守着它）：`package.json`、`README.md`、`src/`（源码；入口固定为 `src/index.ts`，默认导出 `function (pi: ExtensionAPI)`）、`test/`（测试与测试辅助）；改编自他人代码的另带 `LICENSE` / `NOTICE`。入口在 `package.json` 里声明：`"pi": { "extensions": ["./src/index.ts"] }`——pi 先读这个字段，找不到才回退到目录顶层的 `index.ts`，而它不会自动发现 `src/`，所以这条声明不能省。模块多的扩展按职责分子目录（codex-tools 的 `src/commands/`、schedule-prompt 的 `src/ui/`），其余模块与 `index.ts` 平级放在 `src/` 下；扩展目录下不直接放 `.ts` 文件。
+1. 按统一布局建目录（8 个扩展一致，`test/conventions.test.ts` 守着它）：`package.json`、`README.md`、`src/`（源码；入口固定为 `src/index.ts`，默认导出 `function (pi: ExtensionAPI)`）、`test/`（测试与测试辅助）；改编自他人代码的另带 `LICENSE` / `NOTICE`。入口在 `package.json` 里声明：`"pi": { "extensions": ["./src/index.ts"] }`——pi 先读这个字段，找不到才回退到目录顶层的 `index.ts`，而它不会自动发现 `src/`，所以这条声明不能省。模块多的扩展按职责分子目录（codex-tools 的 `src/commands/`、schedule-prompt 的 `src/ui/`），其余模块与 `index.ts` 平级放在 `src/` 下；扩展目录下不直接放 `.ts` 文件。
 2. `package.json`：`name`、`version`、`description`、`license`、`type: "module"`；用到的 pi 包写进 `peerDependencies`（范围 `*`），**不要**写进 `dependencies`（pi 会在加载时映射到自己的副本，带一份会造成重复模块并收到警告）；真正的运行时依赖用精确版本写进 `dependencies`：开发期 `npm install` 会把它们装到根 `node_modules/`（与其它依赖版本冲突时嵌套在扩展自己的 `node_modules/` 下，目前 nanoid 5 与 vite 带的 nanoid 3 就是这样），jiti 从扩展文件向上查找就能解析；打包时 `pack.mjs` 再把它们收回扩展目录。
 3. 在 `scripts/verify-bundle.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm run pack` 失败。
 4. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。

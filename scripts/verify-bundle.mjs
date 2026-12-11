@@ -43,7 +43,7 @@ const EXPECTED = {
 
 /**
  * Slash commands pi itself answers, from BUILTIN_SLASH_COMMANDS in
- * packages/coding-agent/src/core/slash-commands.ts (pi 1.9.0; refresh when bumping the
+ * packages/coding-agent/src/core/slash-commands.ts (pi 1.9.1; refresh when bumping the
  * devDependency). An extension command with one of these names is never reached.
  */
 const PI_BUILT_IN_COMMANDS = [
