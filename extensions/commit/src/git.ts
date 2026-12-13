@@ -102,6 +102,15 @@ export async function stageAll(exec: ExecFn, root: string, skip: readonly string
 	if (skip.length > 0) await must(exec, root, ["reset", "--quiet", "--", ...skip]);
 }
 
+/** Undo an automatic `stageAll` when the commit is cancelled or fails. */
+export async function unstageAll(exec: ExecFn, root: string): Promise<void> {
+	const res = await exec("git", ["reset", "--quiet"], { cwd: root });
+	if (res.code !== 0) {
+		// Unborn HEAD (no commits yet): remove everything from the index without touching the working tree.
+		await exec("git", ["rm", "--cached", "-r", "--quiet", "--ignore-unmatch", "."], { cwd: root });
+	}
+}
+
 /**
  * Files that must never be staged or committed by a command: a leaked one stays in
  * history. `.npmrc` and `.pypirc` may hold nothing but settings, but they are where

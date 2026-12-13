@@ -35,6 +35,7 @@ import {
 	repoRoot,
 	stageAll,
 	stagedFiles,
+	unstageAll,
 	type ExecFn,
 	type FileChange,
 } from "./git.ts";
@@ -270,9 +271,11 @@ async function runCommit(exec: ExecFn, args: string, ctx: ExtensionCommandContex
 
 	// An index with content is committed as it is; only an empty one is filled from the whole working tree.
 	let skipped: string[] = [];
+	let autoStaged = false;
 	if ((await stagedFiles(exec, root)).length === 0) {
 		skipped = (await pendingPaths(exec, root)).filter(isSecretPath);
 		await stageAll(exec, root, skipped);
+		autoStaged = true;
 	}
 	const files = await stagedFiles(exec, root);
 	if (files.length === 0) {
@@ -281,36 +284,44 @@ async function runCommit(exec: ExecFn, args: string, ctx: ExtensionCommandContex
 		return;
 	}
 
-	const secrets = files.flatMap((file) => file.paths).filter(isSecretPath);
-	if (secrets.length > 0) throw new Error(`staged files look like secrets, commit them yourself if that is intended: ${secrets.join(", ")}`);
-
-	const [{ stat, diff }, subjects] = await Promise.all([readStagedDiff(exec, root), recentSubjects(exec, root, RECENT_COMMITS)]);
-	const input: CommitInput = {
-		files: files.map((file) => `${file.status}\t${file.path}`),
-		stat,
-		diff: fitDiff(diff),
-		recentSubjects: subjects,
-		instructions,
-	};
-
-	let message = await generateMessage(ctx, input, turn);
-	if (review) {
-		const approved = await reviewMessage(ctx, files, skipped, input, turn, message);
-		if (approved === undefined) return;
-		message = approved;
-	}
-
-	// Hooks can run for minutes, so the footer says that git is busy and for how long.
-	const status = startStatus(ctx, "running git commit");
-	let result: CommitResult;
+	let committed = false;
 	try {
-		result = await commit(exec, root, message);
+		const secrets = files.flatMap((file) => file.paths).filter(isSecretPath);
+		if (secrets.length > 0) throw new Error(`staged files look like secrets, commit them yourself if that is intended: ${secrets.join(", ")}`);
+
+		const [{ stat, diff }, subjects] = await Promise.all([readStagedDiff(exec, root), recentSubjects(exec, root, RECENT_COMMITS)]);
+		const input: CommitInput = {
+			files: files.map((file) => `${file.status}\t${file.path}`),
+			stat,
+			diff: fitDiff(diff),
+			recentSubjects: subjects,
+			instructions,
+		};
+
+		let message = await generateMessage(ctx, input, turn);
+		if (review) {
+			const approved = await reviewMessage(ctx, files, skipped, input, turn, message);
+			if (approved === undefined) return;
+			message = approved;
+		}
+
+		// Hooks can run for minutes, so the footer says that git is busy and for how long.
+		const status = startStatus(ctx, "running git commit");
+		let result: CommitResult;
+		try {
+			result = await commit(exec, root, message);
+		} finally {
+			status.stop();
+		}
+		if (!result.ok) throw new Error(`git commit failed:\n${result.output}`);
+		committed = true;
+		const lines = [`Committed ${result.hash}: ${message.split("\n")[0] ?? message}`, secretNote(skipped)];
+		notify(ctx, lines.filter(Boolean).join("\n"), "info");
 	} finally {
-		status.stop();
+		if (autoStaged && !committed) {
+			await unstageAll(exec, root).catch(() => {});
+		}
 	}
-	if (!result.ok) throw new Error(`git commit failed:\n${result.output}`);
-	const lines = [`Committed ${result.hash}: ${message.split("\n")[0] ?? message}`, secretNote(skipped)];
-	notify(ctx, lines.filter(Boolean).join("\n"), "info");
 }
 
 export default function (pi: ExtensionAPI) {

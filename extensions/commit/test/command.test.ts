@@ -262,6 +262,28 @@ describe("/commit: staging", () => {
 		expect(lastNotice(world)).toEqual({ message: "Nothing to commit\nLeft uncommitted, they look like secrets: .env, id_rsa", type: "info" });
 		expect(world.modelCalls).toHaveLength(0);
 	});
+
+	it("restores the empty index when /commit check is cancelled after auto-staging", async () => {
+		const { world, ctx } = await setup({
+			git: [
+				IN_A_REPO,
+				{ args: NAME_STATUS, answer: { stdout: "" } },
+				{ args: ["diff", "--name-only", "--no-renames"], answer: { stdout: "a.ts\n" } },
+				{ args: ["ls-files", "--others", "--exclude-standard"], answer: { stdout: "" } },
+				{ args: ["add", "--all", "--", "."] },
+				{ args: NAME_STATUS, answer: { stdout: "M\ta.ts\n" } },
+				...READS_BEFORE_THE_MODEL,
+				{ args: ["reset", "--quiet"] },
+			],
+			answers: ["fix: tweak a"],
+			selects: ["No, cancel"],
+		});
+
+		await world.command.handler("check", ctx);
+
+		expect(lastNotice(world)).toEqual({ message: "Commit cancelled", type: "info" });
+		expect(world.git.pending).toEqual([]);
+	});
 });
 
 describe("/commit: refusals and failures", () => {
