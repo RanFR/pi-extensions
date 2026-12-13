@@ -304,4 +304,20 @@ describe("plan-mode extension", () => {
 		await trigger("turn_end", { type: "turn_end", message: createAssistantMessage("Finished [DONE:1]") });
 		expect(appendEntry).toHaveBeenCalledTimes(1);
 	});
+
+	it("caps the plan-todos widget height for long plans", async () => {
+		const { ctx, runCommand, triggerAgentEnd } = setup({
+			selectChoice: "Execute the plan (track progress)",
+		});
+
+		await runCommand("plan");
+		const steps = Array.from({ length: 15 }, (_, i) => `${i + 1}. Step number ${i + 1}`).join("\n");
+		await triggerAgentEnd(`Plan:\n${steps}`);
+
+		const widgetCalls = (ctx.ui.setWidget as ReturnType<typeof vi.fn>).mock.calls.filter(([id]) => id === "plan-todos");
+		const lastLines = widgetCalls.at(-1)?.[1] as string[] | undefined;
+		expect(lastLines).toBeDefined();
+		expect(lastLines!.length).toBeLessThanOrEqual(8);
+		expect(lastLines!.at(-1)).toContain("more");
+	});
 });

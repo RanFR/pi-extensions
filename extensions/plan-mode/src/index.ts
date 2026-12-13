@@ -74,15 +74,21 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 			ctx.ui.setStatus("plan-mode", undefined);
 		}
 
-		// Widget showing todo list
+		// Widget showing todo list (capped so long plans don't fill the terminal)
 		if (executionMode && todoItems.length > 0) {
-			const lines = todoItems.map((item) => {
+			const MAX_WIDGET_LINES = 8;
+			const visible = todoItems.length > MAX_WIDGET_LINES ? todoItems.slice(0, MAX_WIDGET_LINES - 1) : todoItems;
+			const lines = visible.map((item) => {
 				const text = item.text.length > 60 ? `${item.text.slice(0, 57)}...` : item.text;
 				if (item.completed) {
 					return ctx.ui.theme.fg("success", "☑ ") + ctx.ui.theme.fg("muted", ctx.ui.theme.strikethrough(text));
 				}
 				return `${ctx.ui.theme.fg("muted", "☐ ")}${text}`;
 			});
+			const hidden = todoItems.length - visible.length;
+			if (hidden > 0) {
+				lines.push(ctx.ui.theme.fg("muted", `… +${hidden} more steps (use /steps)`));
+			}
 			ctx.ui.setWidget("plan-todos", lines);
 		} else {
 			ctx.ui.setWidget("plan-todos", undefined);
