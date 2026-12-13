@@ -258,4 +258,17 @@ describe("plan-mode extension", () => {
 		await triggerAgentEnd("Sure, here is more context about step 1.");
 		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
 	});
+
+	it("filters stale plan-execution-context messages when not executing", async () => {
+		const { trigger } = setup();
+		const messages = [
+			{ role: "user", content: "hi" },
+			{ role: "custom", customType: "plan-execution-context", content: "[EXECUTING PLAN - Full tool access enabled]" },
+			{ role: "assistant", content: [{ type: "text", text: "done" }] },
+		];
+
+		const res = (await trigger("context", { type: "context", messages })) as { messages: unknown[] } | undefined;
+		expect(res?.messages).toHaveLength(2);
+		expect(res?.messages.some((m) => (m as { customType?: string }).customType === "plan-execution-context")).toBe(false);
+	});
 });

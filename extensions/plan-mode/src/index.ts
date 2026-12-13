@@ -174,13 +174,25 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		}
 	});
 
-	// Filter out stale plan mode context when not in plan mode
+	// Filter out stale plan/execution context messages
 	pi.on("context", async (event) => {
-		if (planModeEnabled) return;
+		let lastExecIdx = -1;
+		if (executionMode) {
+			for (let i = event.messages.length - 1; i >= 0; i--) {
+				if ((event.messages[i] as AgentMessage & { customType?: string }).customType === "plan-execution-context") {
+					lastExecIdx = i;
+					break;
+				}
+			}
+		}
 
 		return {
-			messages: event.messages.filter((m) => {
+			messages: event.messages.filter((m, idx) => {
 				const msg = m as AgentMessage & { customType?: string };
+				if (!executionMode && msg.customType === "plan-execution-context") return false;
+				if (executionMode && msg.customType === "plan-execution-context" && idx !== lastExecIdx) return false;
+				if (planModeEnabled) return true;
+
 				if (msg.customType === "plan-mode-context") return false;
 				if (msg.role !== "user") return true;
 
