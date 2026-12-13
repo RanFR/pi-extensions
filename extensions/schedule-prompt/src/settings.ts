@@ -2,7 +2,7 @@
 // - Global:  ~/.pi/agent/schedule-prompts-settings.json — manual user defaults, never written here
 // - Project: <cwd>/.pi/schedule-prompts-settings.json — written by the UI; overrides global on load
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
@@ -68,7 +68,10 @@ export function saveSettings(cwd: string, change: Partial<ScheduleSettings>): bo
 	try {
 		const merged = { ...read(path), ...change };
 		mkdirSync(dirname(path), { recursive: true });
-		writeFileSync(path, JSON.stringify(merged, null, 2), "utf-8");
+		// Atomic: a crash mid-write must not leave a truncated settings file behind.
+		const tempPath = `${path}.tmp`;
+		writeFileSync(tempPath, JSON.stringify(merged, null, 2), "utf-8");
+		renameSync(tempPath, path);
 		return true;
 	} catch {
 		return false;
