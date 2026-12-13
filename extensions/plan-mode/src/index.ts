@@ -337,44 +337,42 @@ After completing a step, include a [DONE:n] tag in your response.`;
 		}
 	});
 
-	// Restore state on session start/resume
-	pi.on("session_start", async (_event, ctx) => {
-		if (pi.getFlag("plan") === true) {
-			planModeEnabled = true;
-		}
+	function restoreState(ctx: ExtensionContext, applyPlanFlag: boolean): void {
+		const wasPlanMode = planModeEnabled;
+		planModeEnabled = applyPlanFlag && pi.getFlag("plan") === true;
+		executionMode = false;
+		todoItems = [];
 
-		const entries = ctx.sessionManager.getEntries();
-
-		// Restore persisted state
-		const planModeEntry = entries
+		const branch = ctx.sessionManager.getBranch();
+		const planModeEntry = branch
 			.filter((e: { type: string; customType?: string }) => e.type === "custom" && e.customType === "plan-mode")
 			.pop() as { data?: PlanModeState } | undefined;
 
 		if (planModeEntry?.data) {
 			planModeEnabled = planModeEntry.data.enabled ?? planModeEnabled;
-			todoItems = planModeEntry.data.todos ?? todoItems;
+			todoItems = (planModeEntry.data.todos ?? []).map((t) => ({ ...t }));
 			executionMode = planModeEntry.data.executing ?? executionMode;
-			toolsBeforePlanMode = planModeEntry.data.toolsBeforePlanMode ?? toolsBeforePlanMode;
+			toolsBeforePlanMode = planModeEntry.data.toolsBeforePlanMode ? [...planModeEntry.data.toolsBeforePlanMode] : undefined;
+		} else if (!wasPlanMode) {
+			toolsBeforePlanMode = undefined;
 		}
 
-		// On resume: re-scan messages to rebuild completion state
-		// Only scan messages AFTER the last "plan-mode-execute" to avoid picking up [DONE:n] from previous plans
+		// On resume: re-scan messages on the active branch AFTER the last "plan-mode-execute"
+		// to rebuild completion state without picking up [DONE:n] from previous plans.
 		const isResume = planModeEntry !== undefined;
 		if (isResume && executionMode && todoItems.length > 0) {
-			// Find the index of the last plan-mode-execute entry (marks when current execution started)
 			let executeIndex = -1;
-			for (let i = entries.length - 1; i >= 0; i--) {
-				const entry = entries[i] as { type: string; customType?: string };
+			for (let i = branch.length - 1; i >= 0; i--) {
+				const entry = branch[i] as { type: string; customType?: string };
 				if (entry.customType === "plan-mode-execute") {
 					executeIndex = i;
 					break;
 				}
 			}
 
-			// Only scan messages after the execute marker
 			const messages: AssistantMessage[] = [];
-			for (let i = executeIndex + 1; i < entries.length; i++) {
-				const entry = entries[i];
+			for (let i = executeIndex + 1; i < branch.length; i++) {
+				const entry = branch[i];
 				if (entry.type === "message" && "message" in entry && isAssistantMessage(entry.message as AgentMessage)) {
 					messages.push(entry.message as AssistantMessage);
 				}
@@ -385,7 +383,18 @@ After completing a step, include a [DONE:n] tag in your response.`;
 
 		if (planModeEnabled) {
 			enablePlanModeTools();
+		} else if (wasPlanMode) {
+			restoreNormalModeTools();
 		}
 		updateStatus(ctx);
+	}
+
+	// Restore state on session start/resume and branch navigation
+	pi.on("session_start", async (_event, ctx) => {
+		restoreState(ctx, true);
+	});
+
+	pi.on("session_tree", async (_event, ctx) => {
+		restoreState(ctx, false);
 	});
 }

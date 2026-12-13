@@ -1,16 +1,10 @@
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import planModeExtension from "../src/index.ts";
 
 type CommandHandler = (args: string, ctx: ExtensionContext) => Promise<void> | void;
-type AgentEndHandler = (event: { type: "agent_end"; messages: AgentMessage[] }, ctx: ExtensionContext) => Promise<void> | void;
-type ToolCallHandler = (event: {
-	type: "tool_call";
-	toolName: string;
-	input: Record<string, unknown>;
-}) => Promise<{ block?: boolean; reason?: string } | undefined>;
+type AnyHandler = (event: unknown, ctx: ExtensionContext) => Promise<unknown> | unknown;
 
 function createAssistantMessage(text: string): AssistantMessage {
 	return {
@@ -32,11 +26,20 @@ function createAssistantMessage(text: string): AssistantMessage {
 	};
 }
 
-function setup(options: { activeTools?: string[]; selectChoice?: string; editorText?: string } = {}) {
+function setup(
+	options: {
+		activeTools?: string[];
+		selectChoice?: string;
+		editorText?: string;
+		entries?: unknown[];
+		branch?: unknown[];
+	} = {},
+) {
 	let activeTools = options.activeTools ?? ["read", "bash", "edit", "write"];
+	let entries = options.entries ?? [];
+	let branch = options.branch ?? entries;
 	const commands = new Map<string, CommandHandler>();
-	let agentEndHandler: AgentEndHandler | undefined;
-	let toolCallHandler: ToolCallHandler | undefined;
+	const handlers = new Map<string, AnyHandler[]>();
 
 	const sendMessage = vi.fn<ExtensionAPI["sendMessage"]>();
 	const sendUserMessage = vi.fn<ExtensionAPI["sendUserMessage"]>();
@@ -52,8 +55,9 @@ function setup(options: { activeTools?: string[]; selectChoice?: string; editorT
 		},
 		registerShortcut: vi.fn(),
 		on(event: string, handler: unknown) {
-			if (event === "agent_end") agentEndHandler = handler as AgentEndHandler;
-			if (event === "tool_call") toolCallHandler = handler as ToolCallHandler;
+			const list = handlers.get(event) ?? [];
+			list.push(handler as AnyHandler);
+			handlers.set(event, list);
 		},
 		getFlag: vi.fn(() => false),
 		getActiveTools: vi.fn(() => [...activeTools]),
@@ -78,37 +82,48 @@ function setup(options: { activeTools?: string[]; selectChoice?: string; editorT
 				strikethrough: (text: string) => text,
 			},
 		},
-		sessionManager: { getEntries: () => [] },
+		sessionManager: {
+			getEntries: () => entries,
+			getBranch: () => branch,
+		},
 		isIdle: () => false,
 		hasPendingMessages: () => false,
 	} as unknown as ExtensionContext;
 
-	async function runCommand(name: string): Promise<void> {
-		const command = commands.get(name);
-		if (!command) throw new Error(`Missing command: ${name}`);
-		await command("", ctx);
-	}
-
-	async function triggerAgentEnd(text: string): Promise<void> {
-		if (!agentEndHandler) throw new Error("Missing agent_end handler");
-		await agentEndHandler({ type: "agent_end", messages: [createAssistantMessage(text)] }, ctx);
-	}
-
-	async function triggerToolCall(toolName: string, command: string) {
-		if (!toolCallHandler) throw new Error("Missing tool_call handler");
-		return toolCallHandler({ type: "tool_call", toolName, input: { command } });
+	async function trigger(event: string, payload: unknown = {}) {
+		let result: unknown;
+		for (const handler of handlers.get(event) ?? []) {
+			result = await handler(payload, ctx);
+		}
+		return result;
 	}
 
 	return {
-		activeTools: () => activeTools,
-		appendEntry,
 		ctx,
-		runCommand,
+		activeTools: () => [...activeTools],
+		setBranch: (next: unknown[]) => {
+			branch = next;
+		},
+		setEntries: (next: unknown[]) => {
+			entries = next;
+		},
 		sendMessage,
 		sendUserMessage,
 		setActiveTools,
-		triggerAgentEnd,
-		triggerToolCall,
+		appendEntry,
+		trigger,
+		async runCommand(name: string, args = "") {
+			const handler = commands.get(name);
+			if (!handler) throw new Error(`Command not registered: ${name}`);
+			await handler(args, ctx);
+		},
+		async triggerAgentEnd(text: string) {
+			await trigger("agent_end", { type: "agent_end", messages: [createAssistantMessage(text)] });
+		},
+		async triggerToolCall(toolName: string, command: string) {
+			return (await trigger("tool_call", { type: "tool_call", toolName, input: { command } })) as
+				{ block?: boolean; reason?: string } | undefined;
+		},
 	};
 }
 
@@ -189,5 +204,44 @@ describe("plan-mode extension", () => {
 
 		expect(await triggerToolCall("powershell", "Remove-Item foo.txt")).toMatchObject({ block: true });
 		expect(await triggerToolCall("powershell", "Get-ChildItem")).toBeUndefined();
+	});
+	it("restores state from the active branch only, ignoring other branches", async () => {
+		const otherBranchEntry = {
+			type: "custom",
+			customType: "plan-mode",
+			data: { enabled: true, todos: [{ step: 1, text: "Other branch", completed: false }], executing: false },
+		};
+		const { activeTools, trigger, triggerToolCall } = setup({
+			entries: [otherBranchEntry],
+			branch: [],
+		});
+
+		await trigger("session_start", { type: "session_start" });
+
+		expect(activeTools()).toEqual(["read", "bash", "edit", "write"]);
+		expect(await triggerToolCall("bash", "rm -rf /tmp/x")).toBeUndefined();
+	});
+
+	it("updates plan mode state when switching branches via session_tree", async () => {
+		const planEntry = {
+			type: "custom",
+			customType: "plan-mode",
+			data: { enabled: true, todos: [{ step: 1, text: "Step one", completed: false }], executing: false },
+		};
+		const { activeTools, setBranch, trigger, triggerToolCall } = setup({
+			entries: [planEntry],
+			branch: [planEntry],
+		});
+
+		await trigger("session_start", { type: "session_start" });
+		expect(activeTools()).not.toContain("edit");
+		expect(activeTools()).not.toContain("write");
+		expect(await triggerToolCall("bash", "rm -rf /tmp/x")).toMatchObject({ block: true });
+
+		// Navigate to a branch without plan mode
+		setBranch([]);
+		await trigger("session_tree", { type: "session_tree" });
+		expect(activeTools()).toEqual(["read", "bash", "edit", "write"]);
+		expect(await triggerToolCall("bash", "rm -rf /tmp/x")).toBeUndefined();
 	});
 });
