@@ -14,6 +14,8 @@
 | [batch-runner](extensions/batch-runner/)           | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                     | 无                 |
 | [schedule-prompt](extensions/schedule-prompt/)     | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行             | `croner`、`nanoid` |
 | [prompt-loop](extensions/prompt-loop/)             | 命令 `/loop`                                                   | 按固定间隔检测会话是否空闲，空闲时重复发送给定提示词（次数 / 时长上限、温和收尾、`--new` 开新会话） | 无                 |
+| [plan-mode](extensions/plan-mode/)                 | 命令 `/plan` `/steps`、快捷键 `Ctrl+Alt+P`                     | 只读探索与计划执行模式：禁用写入工具与 bash 白名单、提取计划步骤、`[DONE:n]` 进度追踪与 widget      | 无                 |
+| [handoff](extensions/handoff/)                     | 命令 `/handoff`                                                | 从当前会话分支提炼上下文与下一步目标，生成自包含提示词并切换到关联父会话的新会话                    | 无                 |
 
 每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。
 
@@ -109,4 +111,4 @@ npm run check && npm run pack
 
 ## 许可
 
-[MIT](LICENSE) © 2026 RanFR。例外：`extensions/codex-tools/` 为 OpenAI Codex 的衍生作品，Apache-2.0（目录内附 `LICENSE` 与 `NOTICE`）；`extensions/schedule-prompt/` 为 tintinweb 的 MIT 作品之分支（目录内附 `LICENSE`）；`extensions/todo/` 改编自 pi 的示例（MIT）。汇总见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+[MIT](LICENSE) © 2026 RanFR。例外：`extensions/codex-tools/` 为 OpenAI Codex 的衍生作品，Apache-2.0（目录内附 `LICENSE` 与 `NOTICE`）；`extensions/schedule-prompt/` 为 tintinweb 的 MIT 作品之分支（目录内附 `LICENSE`）；`extensions/todo/`、`extensions/plan-mode/`、`extensions/handoff/` 改编/迁移自 pi 的示例（MIT）。汇总见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

@@ -289,6 +289,8 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 			"batch-runner",
 			"codex-tools",
 			"commit",
+			"handoff",
+			"plan-mode",
 			"prompt-loop",
 			"schedule-prompt",
 			"shell-timeout",
