@@ -173,5 +173,7 @@ Thumbs.db
 .pi/schedule-prompts-settings.json
 *.progress.json
 *.progress.json.*
-*.md.report.md
-*.txt.report.md
+# Any manifest name: the manifest is plain text under whatever name it has, and the
+# report is always <manifest>.report.md. A hand-written document that happens to end in
+# .report.md is ignored as well and needs `git add -f`.
+*.report.md

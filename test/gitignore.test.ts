@@ -53,6 +53,13 @@ const MUST_BE_IGNORED = [
 	"extensions/batch-runner/examples/tasks.example.md.progress.json.done.2026-12-01T15-00-00-000Z.bak",
 	"extensions/batch-runner/examples/tasks.example.md.report.md",
 	"batch/tasks.txt.report.md",
+	// The manifest can have any name: the parser reads plain text and never looks at the suffix.
+	"batch/tasks.yaml.report.md",
+	"batch/tasks.report.md",
+	"batch/Tasks.MD.report.md",
+	// The rule is the suffix alone, so a hand-written document named this way is ignored too
+	// and needs `git add -f`. Nothing in this repository is.
+	"docs/api.report.md",
 ];
 
 const MUST_STAY_VISIBLE = [
@@ -63,9 +70,11 @@ const MUST_STAY_VISIBLE = [
 	".vscode/extensions.json",
 	"extensions/batch-runner/examples/tasks.example.md",
 	"extensions/batch-runner/test/report.test.ts",
-	// The report rule matches what batch-runner writes, not any file with "report" in its name.
+	// The report rule is the suffix `.report.md`, not any file with "report" in its name.
 	"docs/report.md",
-	"docs/api.report.md",
+	"docs/reporting.md",
+	"docs/api-report.md",
+	"docs/report.txt",
 	// Project-level pi configuration is not the schedule-prompt state.
 	".pi/settings.json",
 ];
