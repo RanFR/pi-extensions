@@ -101,4 +101,26 @@ describe("CronWidget — render", () => {
 		const narrowLines = widgetImpl.render(80);
 		expect(narrowLines.length).toBe(wideLines.length);
 	});
+
+	it("does not re-read storage on every render frame", () => {
+		const job = exampleJob();
+		const storage = makeStorage([job]);
+		const spy = vi.spyOn(storage, "getAllJobs");
+		const scheduler = makeScheduler([job]);
+		const pi = makePi();
+		const ctx = makeCtx();
+
+		const widget = new CronWidget(storage, scheduler as any, pi, () => true, "test-session");
+		widget.show(ctx);
+		const callsAfterShow = spy.mock.calls.length;
+
+		const widgetFactory = ctx.ui.setWidget.mock.calls[0][1];
+		const theme = { fg: (_c: string, s: string) => s, bold: (s: string) => s };
+		const widgetImpl = widgetFactory(null, theme);
+		widgetImpl.render(100);
+		widgetImpl.render(100);
+		widgetImpl.render(100);
+
+		expect(spy.mock.calls.length).toBe(callsAfterShow);
+	});
 });

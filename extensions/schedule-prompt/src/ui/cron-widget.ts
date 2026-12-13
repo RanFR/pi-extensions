@@ -81,6 +81,7 @@ export class CronWidget {
 	 *  storage state anyway. */
 	private requestRender?: () => void;
 	private mounted = false;
+	private cachedJobs: CronJob[] = [];
 	private unsubscribe: () => void;
 
 	constructor(storage: CronStorage, scheduler: CronScheduler, pi: ExtensionAPI, isVisible: () => boolean, sessionId?: string) {
@@ -101,8 +102,9 @@ export class CronWidget {
 
 	show(ctx: ExtensionContext): void {
 		this.ctx = ctx;
+		this.cachedJobs = this.loadedJobs();
 
-		if (!this.isVisible() || this.loadedJobs().length === 0) {
+		if (!this.isVisible() || this.cachedJobs.length === 0) {
 			this.hide(ctx);
 			return;
 		}
@@ -152,7 +154,7 @@ export class CronWidget {
 	}
 
 	private renderWidget(width: number, theme: Theme): readonly string[] {
-		const jobs = this.loadedJobs();
+		const jobs = this.cachedJobs;
 		const borderColor = (s: string) => theme.fg("accent", s);
 
 		const container = new Container();
