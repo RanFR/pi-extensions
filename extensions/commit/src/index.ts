@@ -22,7 +22,7 @@
  */
 
 import { DEFAULT_MAX_AGENT_RETRY_DELAY_MS, retryAssistantCall, uuidv7, type RetryPolicy, type SimpleStreamOptions } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionCommandContext, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import {
@@ -162,8 +162,10 @@ interface Turn {
 	request: Pick<SimpleStreamOptions, "maxRetries" | "maxRetryDelayMs" | "timeoutMs">;
 }
 
-/** pi's defaults, for the `httpIdleTimeoutMs` setting and for a delay the server asks for. */
-const DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000;
+/** pi's defaults, read from SettingsManager.inMemory() so they stay in sync with pi. */
+const PI_DEFAULTS = SettingsManager.inMemory();
+const DEFAULT_RETRY = PI_DEFAULTS.getRetrySettings();
+const DEFAULT_HTTP_IDLE_TIMEOUT_MS = PI_DEFAULTS.getHttpIdleTimeoutMs();
 const DEFAULT_MAX_RETRY_DELAY_MS = 60_000;
 
 /**
@@ -177,10 +179,10 @@ function conversationTurn(settings: ReturnType<ExtensionAPI["getSettings"]>): Tu
 	const httpIdleTimeoutMs = typeof idle === "number" ? idle : idle === "disabled" ? 0 : DEFAULT_HTTP_IDLE_TIMEOUT_MS;
 	return {
 		policy: {
-			enabled: retry?.enabled ?? true,
-			maxRetries: retry?.maxRetries ?? 3,
-			baseDelayMs: retry?.baseDelayMs ?? 2000,
-			maxAgentDelayMs: retry?.maxAgentDelayMs ?? DEFAULT_MAX_AGENT_RETRY_DELAY_MS,
+			enabled: retry?.enabled ?? DEFAULT_RETRY.enabled,
+			maxRetries: retry?.maxRetries ?? DEFAULT_RETRY.maxRetries,
+			baseDelayMs: retry?.baseDelayMs ?? DEFAULT_RETRY.baseDelayMs,
+			maxAgentDelayMs: retry?.maxAgentDelayMs ?? DEFAULT_RETRY.maxAgentDelayMs ?? DEFAULT_MAX_AGENT_RETRY_DELAY_MS,
 		},
 		request: {
 			timeoutMs: retry?.provider?.timeoutMs ?? (httpIdleTimeoutMs === 0 ? 2147483647 : httpIdleTimeoutMs),

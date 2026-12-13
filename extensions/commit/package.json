@@ -1,6 +1,6 @@
 {
 	"name": "commit",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"private": true,
 	"type": "module",
 	"description": "/commit：单次模型调用生成 Conventional Commits 消息并提交；/commit check 先审阅再决定",
