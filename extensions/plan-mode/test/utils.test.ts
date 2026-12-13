@@ -7,19 +7,19 @@ describe("cleanStepText", () => {
 		expect(cleanStepText("*italic text*")).toBe("Italic text");
 	});
 
-	it("removes markdown code", () => {
-		expect(cleanStepText("run `npm install`")).toBe("Npm install"); // "run" is stripped as action word
-		expect(cleanStepText("check the `config.json` file")).toBe("Config.json file");
+	it("removes markdown code while preserving action verbs", () => {
+		expect(cleanStepText("run `npm install`")).toBe("Run npm install");
+		expect(cleanStepText("check the `config.json` file")).toBe("Check the config.json file");
 	});
 
-	it("removes leading action words", () => {
-		expect(cleanStepText("Create the new file")).toBe("New file");
-		expect(cleanStepText("Run the tests")).toBe("Tests");
-		expect(cleanStepText("Check the status")).toBe("Status");
+	it("preserves leading action verbs", () => {
+		expect(cleanStepText("Create the new file")).toBe("Create the new file");
+		expect(cleanStepText("Delete old cache")).toBe("Delete old cache");
+		expect(cleanStepText("Run the tests")).toBe("Run the tests");
 	});
 
 	it("capitalizes first letter", () => {
-		expect(cleanStepText("update config")).toBe("Config");
+		expect(cleanStepText("update config")).toBe("Update config");
 	});
 
 	it("keeps full text (truncation moved to the widget display)", () => {
@@ -75,14 +75,50 @@ Plan:
 		expect(items).toHaveLength(0);
 	});
 
-	it("filters out short items", () => {
+	it("keeps short steps and preserves model step numbers", () => {
 		const message = `Plan:
-1. OK
-2. This is a proper step`;
+1. Build
+2. Test
+3. Deploy`;
 
 		const items = extractTodoItems(message);
-		expect(items).toHaveLength(1);
-		expect(items[0].text).toContain("proper");
+		expect(items).toEqual([
+			{ step: 1, text: "Build", completed: false },
+			{ step: 2, text: "Test", completed: false },
+			{ step: 3, text: "Deploy", completed: false },
+		]);
+	});
+
+	it("stops at the next section heading so Risks/Notes are not swallowed", () => {
+		const message = `Plan:
+1. Refactor parser
+2. Update tests
+
+Risks:
+1. Breaking old configs
+2. Slower startup
+
+## Rollback
+1. Revert commit`;
+
+		const items = extractTodoItems(message);
+		expect(items).toEqual([
+			{ step: 1, text: "Refactor parser", completed: false },
+			{ step: 2, text: "Update tests", completed: false },
+		]);
+	});
+
+	it("preserves original numbering when a step is skipped", () => {
+		const message = `Plan:
+1. First step
+2. /ignored-command
+3. Third step`;
+
+		const items = extractTodoItems(message);
+		expect(items.map((i) => ({ step: i.step, text: i.text }))).toEqual([
+			{ step: 1, text: "First step" },
+			{ step: 3, text: "Third step" },
+		]);
 	});
 
 	it("keeps steps that start with backticks (code-file steps)", () => {

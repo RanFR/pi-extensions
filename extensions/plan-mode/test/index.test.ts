@@ -179,7 +179,7 @@ describe("plan-mode extension", () => {
 		await triggerAgentEnd("Plan:\n1. Inspect the current implementation\n2. Add a regression test");
 
 		await runCommand("steps");
-		expect(ctx.ui.notify).toHaveBeenLastCalledWith("Plan Progress:\n1. ○ Inspect the current implementation\n2. ○ A regression test", "info");
+		expect(ctx.ui.notify).toHaveBeenLastCalledWith("Plan Progress:\n1. ○ Inspect the current implementation\n2. ○ Add a regression test", "info");
 	});
 
 	it("blocks destructive powershell commands in plan mode while allowing read-only ones", async () => {

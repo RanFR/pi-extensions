@@ -14,7 +14,6 @@ export function cleanStepText(text: string): string {
 	let cleaned = text
 		.replace(/\*{1,2}([^*]+)\*{1,2}/g, "$1") // Remove bold/italic
 		.replace(/`([^`]+)`/g, "$1") // Remove code
-		.replace(/^(Use|Run|Execute|Create|Write|Read|Check|Verify|Update|Modify|Add|Remove|Delete|Install)\s+(the\s+)?/i, "")
 		.replace(/\s+/g, " ")
 		.trim();
 
@@ -26,6 +25,8 @@ export function cleanStepText(text: string): string {
 	return cleaned;
 }
 
+const SECTION_BREAK = /^(?:#{1,6}\s+\S|\*{0,2}[A-Z][A-Za-z0-9 /_-]{0,40}:\*{0,2}\s*$|---+|\*\*\*+)$/;
+
 export function extractTodoItems(message: string): TodoItem[] {
 	const items: TodoItem[] = [];
 	// Take the LAST "Plan:" section: since getTextContent includes thinking blocks,
@@ -35,19 +36,20 @@ export function extractTodoItems(message: string): TodoItem[] {
 	if (headers.length === 0) return items;
 	const lastHeader = headers[headers.length - 1];
 	const planSection = message.slice((lastHeader.index ?? 0) + lastHeader[0].length);
-	// Full-line capture: step titles may contain bold/italic/backticks ("1. **Step** \`x\` …").
-	// cleanStepText strips the markdown; / and - items are still skipped below.
-	const numberedPattern = /^\s*(\d+)[.)]\s+(.+)$/gm;
 
-	for (const match of planSection.matchAll(numberedPattern)) {
+	for (const line of planSection.split("\n")) {
+		const trimmed = line.trim();
+		if (items.length > 0 && SECTION_BREAK.test(trimmed)) break;
+		const match = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);
+		if (!match) continue;
 		const text = match[2]
 			.trim()
 			.replace(/\*{1,2}$/, "")
 			.trim();
-		if (text.length > 5 && !text.startsWith("/") && !text.startsWith("-")) {
+		if (!text.startsWith("/") && !text.startsWith("-")) {
 			const cleaned = cleanStepText(text);
-			if (cleaned.length > 3) {
-				items.push({ step: items.length + 1, text: cleaned, completed: false });
+			if (cleaned.length > 0) {
+				items.push({ step: Number(match[1]), text: cleaned, completed: false });
 			}
 		}
 	}
