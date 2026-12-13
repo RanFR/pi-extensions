@@ -443,15 +443,14 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 	// true during slow auth, which would misjudge send-failure within the base
 	// window, so void sends get an extra grace period (60s total by default).
 	const effectiveTimeoutMs = sendP ? timeoutMs : timeoutMs + (d.sendFailVoidGraceMs ?? 50_000);
+	const settledTag = settledP.then(() => "settled" as const);
+	const sendTag = sendP?.then(() => "send" as const);
 	try {
 		for (;;) {
-			const racers: Promise<"settled" | "send" | "tick">[] = [
-				settledP.then(() => "settled" as const),
-				d.sleep(500).then(() => "tick" as const),
-			];
-			// Do not re-enqueue sendP once settled: avoids a tight loop with no
+			const racers: Promise<"settled" | "send" | "tick">[] = [settledTag, d.sleep(500).then(() => "tick" as const)];
+			// Do not re-enqueue sendTag once settled: avoids a tight loop with no
 			// backoff when the send branch resolves early.
-			if (sendP && !sendResolved && sendError === undefined) racers.push(sendP.then(() => "send" as const));
+			if (sendTag && !sendResolved && sendError === undefined) racers.push(sendTag);
 			const winner = await Promise.race(racers);
 
 			if (winner === "settled") break;
