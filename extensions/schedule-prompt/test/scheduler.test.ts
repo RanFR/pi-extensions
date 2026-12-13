@@ -826,6 +826,15 @@ describe("CronScheduler.validateSchedule", () => {
 		if (!r.ok) expect(r.error).toContain("'5m', '1h', '30s'");
 	});
 
+	it("interval: rejects intervals shorter than 30s to avoid runaway queues", () => {
+		for (const short of ["1s", "5s", "29s"]) {
+			const r = CronScheduler.validateSchedule("interval", short);
+			expect(r.ok, short).toBe(false);
+			if (!r.ok) expect(r.error).toContain("30s");
+		}
+		expect(CronScheduler.validateSchedule("interval", "30s").ok).toBe(true);
+	});
+
 	it("interval: rejects a period longer than a timer can hold, and points at cron", () => {
 		// Regression: "30d" was accepted and handed to setInterval, which Node clamps
 		// to 1 ms above 2^31-1: the prompt went out dozens of times per second.

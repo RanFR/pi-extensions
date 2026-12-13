@@ -19,6 +19,9 @@ const SUBAGENT_OUTPUT_SNIPPET_LENGTH = 500;
 /** How often a scheduled prompt that pi could not accept yet is retried. */
 const DELIVERY_RETRY_MS = 1000;
 
+/** Minimum allowed interval for repeating interval jobs (prevents runaway queues). */
+const MIN_INTERVAL_MS = 30 * 1000;
+
 /** Milliseconds per unit accepted by relative-time and interval strings. */
 const UNIT_MS: Record<string, number> = {
 	s: 1000,
@@ -758,6 +761,12 @@ export class CronScheduler {
 				return {
 					ok: false,
 					error: `Invalid interval format: ${schedule}. Use format like '5m', '1h', '30s'`,
+				};
+			}
+			if (intervalMs < MIN_INTERVAL_MS) {
+				return {
+					ok: false,
+					error: `Interval too short (${schedule}): minimum is 30s`,
 				};
 			}
 			if (intervalMs > MAX_TIMER_MS) {
