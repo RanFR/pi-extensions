@@ -1,6 +1,6 @@
 {
 	"name": "handoff",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"private": true,
 	"type": "module",
 	"description": "/handoff 命令：提炼当前会话上下文并生成新会话提示词，切换到聚焦的新会话",

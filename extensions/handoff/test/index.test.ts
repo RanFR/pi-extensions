@@ -5,45 +5,70 @@ import handoffExtension, { capConversation, getHandoffMessages } from "../src/in
 // BorderedLoader renders key hints through pi's global theme.
 initTheme();
 
-function userEntry(id: string, text: string): SessionEntry {
+function userEntry(id: string, parentId: string | null, text: string): SessionEntry {
 	return {
 		type: "message",
 		id,
-		parentId: null,
+		parentId,
 		timestamp: "2026-01-01T00:00:00.000Z",
 		message: { role: "user", content: text, timestamp: 1 },
 	} as SessionEntry;
 }
 
+/** A session whose entries form one chain and whose leaf is the last of them. */
+function session(entries: SessionEntry[]) {
+	return { getEntries: () => entries, getLeafId: () => entries.at(-1)?.id ?? null };
+}
+
 describe("getHandoffMessages", () => {
-	it("returns all message entries when no compaction exists", () => {
-		const branch: SessionEntry[] = [userEntry("m1", "hello"), userEntry("m2", "world")];
-		const messages = getHandoffMessages(branch);
+	it("returns every message of the branch when there is no compaction", () => {
+		const messages = getHandoffMessages(session([userEntry("m1", null, "hello"), userEntry("m2", "m1", "world")]));
 		expect(messages).toHaveLength(2);
 		expect(messages[0].role).toBe("user");
 	});
 
-	it("starts from the latest compaction summary and kept entries", () => {
-		const branch: SessionEntry[] = [
-			userEntry("m1", "old message"),
-			userEntry("m2", "kept message"),
-			{
-				type: "compaction",
-				id: "c1",
-				parentId: "m2",
-				timestamp: "2026-01-01T00:01:00.000Z",
-				summary: "summary text",
-				firstKeptEntryId: "m2",
-				tokensBefore: 1000,
-			} as SessionEntry,
-			userEntry("m3", "new message"),
-		];
-
-		const messages = getHandoffMessages(branch);
+	it("starts from the latest compaction summary and the entries it kept", () => {
+		const messages = getHandoffMessages(
+			session([
+				userEntry("m1", null, "old message"),
+				userEntry("m2", "m1", "kept message"),
+				{
+					type: "compaction",
+					id: "c1",
+					parentId: "m2",
+					timestamp: "2026-01-01T00:01:00.000Z",
+					summary: "summary text",
+					firstKeptEntryId: "m2",
+					tokensBefore: 1000,
+				} as SessionEntry,
+				userEntry("m3", "c1", "new message"),
+			]),
+		);
 		expect(messages).toHaveLength(3);
 		expect(messages[0]).toMatchObject({ role: "compactionSummary", summary: "summary text" });
 		expect(messages[1]).toMatchObject({ role: "user", content: "kept message" });
 		expect(messages[2]).toMatchObject({ role: "user", content: "new message" });
+	});
+
+	it("follows pi's context projection: a message removed from the context is not handed off", () => {
+		// Regression: the transcript was rebuilt here with a simplified rule (compaction plus
+		// messages), so a message the user had removed from the model's context with a context
+		// edit still went into the handoff prompt.
+		const messages = getHandoffMessages(
+			session([
+				userEntry("m1", null, "removed from the context"),
+				userEntry("m2", "m1", "still in the context"),
+				{
+					type: "context_edit",
+					id: "e1",
+					parentId: "m2",
+					timestamp: "2026-01-01T00:02:00.000Z",
+					targetId: "m1",
+					replacement: null,
+				} as SessionEntry,
+			]),
+		);
+		expect(messages.map((m) => (m as { content?: unknown }).content)).toEqual(["still in the context"]);
 	});
 });
 
@@ -64,7 +89,7 @@ function setupGeneration(options: { complete: () => Promise<unknown>; contextWin
 		mode: "tui",
 		model: { id: "mock", provider: "mock", contextWindow: options.contextWindow },
 		sessionManager: {
-			getBranch: () => [userEntry("m1", "The ".repeat(50_000) + "first message"), userEntry("m2", "the latest decision")],
+			...session([userEntry("m1", null, `${"The ".repeat(50_000)}first message`), userEntry("m2", "m1", "the latest decision")]),
 			getSessionFile: () => undefined,
 		},
 		modelRegistry: {
@@ -193,7 +218,7 @@ describe("handoff command validation", () => {
 			mode: "tui",
 			model: { id: "mock" },
 			ui: { notify },
-			sessionManager: { getBranch: () => [] },
+			sessionManager: session([]),
 		} as unknown as ExtensionCommandContext;
 
 		await handler("next task", ctx);

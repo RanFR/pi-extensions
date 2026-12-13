@@ -15,7 +15,7 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { type Message, uuidv7 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { BorderedLoader, convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
+import { BorderedLoader, buildSessionContext, convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
 
 /**
  * The transcript may take this share of the model's context window: four characters to a
@@ -58,42 +58,16 @@ Files involved:
 ## Task
 [Clear description of what to do next based on user's goal]`;
 
-function entryToMessage(entry: SessionEntry): AgentMessage | undefined {
-	if (entry.type === "message") {
-		return entry.message;
-	}
-	if (entry.type === "compaction") {
-		return {
-			role: "compactionSummary",
-			summary: entry.summary,
-			tokensBefore: entry.tokensBefore,
-			timestamp: new Date(entry.timestamp).getTime(),
-		};
-	}
-	return undefined;
-}
-
-// Exported for unit tests.
-export function getHandoffMessages(branch: SessionEntry[]): AgentMessage[] {
-	let compactionIndex = -1;
-	for (let i = branch.length - 1; i >= 0; i--) {
-		if (branch[i].type === "compaction") {
-			compactionIndex = i;
-			break;
-		}
-	}
-	if (compactionIndex < 0) {
-		return branch.map(entryToMessage).filter((message) => message !== undefined);
-	}
-
-	const compaction = branch[compactionIndex];
-	const firstKeptIndex = compaction.type === "compaction" ? branch.findIndex((entry) => entry.id === compaction.firstKeptEntryId) : -1;
-	const compactedBranch = [
-		compaction,
-		...(firstKeptIndex >= 0 ? branch.slice(firstKeptIndex, compactionIndex) : []),
-		...branch.slice(compactionIndex + 1),
-	];
-	return compactedBranch.map(entryToMessage).filter((message) => message !== undefined);
+/**
+ * The conversation exactly as pi hands it to the model: the projection of the current
+ * branch, with the compaction summary, the entries it kept and the context edits applied.
+ * pi builds this for every request and exports the builder; a second, simplified rule
+ * here (compaction plus messages) handed off what the user had removed from the context.
+ *
+ * Exported for unit tests.
+ */
+export function getHandoffMessages(sessionManager: { getEntries(): SessionEntry[]; getLeafId(): string | null }): AgentMessage[] {
+	return buildSessionContext(sessionManager.getEntries(), sessionManager.getLeafId()).messages;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -117,9 +91,8 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
-			// Gather conversation context from current branch. If the branch was compacted,
-			// include the compaction summary plus entries from firstKeptEntryId onward.
-			const messages = getHandoffMessages(ctx.sessionManager.getBranch());
+			// What the model currently sees of this conversation.
+			const messages = getHandoffMessages(ctx.sessionManager);
 
 			if (messages.length === 0) {
 				ctx.ui.notify("No conversation to hand off", "error");
