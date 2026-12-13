@@ -627,14 +627,16 @@ describe("CronScheduler — recursion guard", () => {
 		expect(scheduler.isInsideScheduledPrompt(withBranch(branch))).toBe(true);
 	});
 
-	it("subscribes to agent_settled once per start() and unsubscribes on stop()", () => {
+	it("subscribes to agent_settled and before_agent_start once per start() and unsubscribes on stop()", () => {
 		const pi = makePi();
 		const { scheduler } = startedScheduler(pi);
-		expect(pi.on).toHaveBeenCalledTimes(1);
+		expect(pi.on).toHaveBeenCalledTimes(2);
 		expect(pi.on).toHaveBeenCalledWith("agent_settled", expect.any(Function));
+		expect(pi.on).toHaveBeenCalledWith("before_agent_start", expect.any(Function));
 
 		scheduler.stop();
 		expect(pi.handlers.has("agent_settled")).toBe(false);
+		expect(pi.handlers.has("before_agent_start")).toBe(false);
 	});
 
 	it("keeps nothing in flight once stopped", async () => {
@@ -679,6 +681,28 @@ describe("CronScheduler — recursion guard", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it("guards slash prompts that expand into an LLM turn via before_agent_start", async () => {
+		const pi = makePi();
+		const { storage, scheduler } = startedScheduler(pi);
+		const slashJob = { ...exampleJob(), prompt: "/daily-check src" };
+		storage.addJob(slashJob);
+
+		// Simulate pi expanding the prompt template and firing before_agent_start
+		pi.sendUserMessage = vi.fn(() => {
+			pi.handlers.get("before_agent_start")?.({
+				type: "before_agent_start",
+				messageType: "user",
+				prompt: "Expanded daily check for src",
+			});
+		});
+
+		await (scheduler as any).executeJob(slashJob);
+
+		expect(scheduler.isInsideScheduledPrompt(withBranch([user("Expanded daily check for src")]))).toBe(true);
+		pi.handlers.get("agent_settled")?.({});
+		expect(scheduler.isInsideScheduledPrompt(withBranch([user("Expanded daily check for src")]))).toBe(false);
 	});
 });
 

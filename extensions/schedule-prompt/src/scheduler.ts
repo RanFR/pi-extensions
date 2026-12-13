@@ -67,8 +67,14 @@ export class CronScheduler {
 	/** Texts of the prompts handed to pi whose turns have not ended yet. This is the
 	 *  state behind the recursion guard — see `isInsideScheduledPrompt`. */
 	private inFlight = new Set<string>();
+	/** True briefly while a slash-prefixed prompt is being handed to pi, so if it
+	 *  expands as a prompt template into an LLM turn (`before_agent_start`), we track
+	 *  the expanded text in `inFlight` without leaking entries for extension commands. */
+	private awaitingSlashTurn = false;
+	private slashDispatchTimer?: ReturnType<typeof setTimeout>;
 	/** Cancels the `agent_settled` subscription; held only between start() and stop(). */
 	private unsubscribeAgentSettled?: () => void;
+	private unsubscribeBeforeAgentStart?: () => void;
 	/** True between stop() and the next start(). Guards against croner ticks
 	 *  that were already dispatched into the event loop when stop() ran — after
 	 *  stop() the owning pi runtime may be stale (session switch/reload) and
@@ -99,6 +105,12 @@ export class CronScheduler {
 		// same run — so none is in flight any more.
 		this.unsubscribeAgentSettled ??= this.pi.on("agent_settled", () => {
 			this.inFlight.clear();
+		});
+		this.unsubscribeBeforeAgentStart ??= this.pi.on("before_agent_start", (event) => {
+			if (this.awaitingSlashTurn && event.messageType === "user" && event.prompt) {
+				this.inFlight.add(event.prompt);
+				this.clearSlashDispatch();
+			}
 		});
 		const mySessionId = this.ctx.sessionManager.getSessionId();
 		for (const job of this.storage.getAllJobs()) {
@@ -152,8 +164,11 @@ export class CronScheduler {
 		// Whatever was in flight died with the session; a stopped scheduler must not
 		// keep a handler on the runtime it no longer serves.
 		this.inFlight.clear();
+		this.clearSlashDispatch();
 		this.unsubscribeAgentSettled?.();
 		this.unsubscribeAgentSettled = undefined;
+		this.unsubscribeBeforeAgentStart?.();
+		this.unsubscribeBeforeAgentStart = undefined;
 	}
 
 	/**
@@ -393,6 +408,14 @@ export class CronScheduler {
 	 * probe first and retry each second until pi can take it. A live agent run is fine:
 	 * pi queues the prompt as a follow-up, exactly as before.
 	 */
+	private clearSlashDispatch(): void {
+		this.awaitingSlashTurn = false;
+		if (this.slashDispatchTimer) {
+			clearTimeout(this.slashDispatchTimer);
+			this.slashDispatchTimer = undefined;
+		}
+	}
+
 	private deliverInline(job: CronJob): void {
 		try {
 			const isSlashCommand = job.prompt.startsWith("/");
@@ -434,10 +457,16 @@ export class CronScheduler {
 			// Then send the actual prompt to the agent — this is the single LLM-visible delivery.
 			// `expandPromptTemplates: true` lets scheduled prompts dispatch extension commands
 			// (such as `/batch ...`), skills, and prompt templates just like manual user input.
+			if (isSlashCommand) {
+				this.awaitingSlashTurn = true;
+				if (this.slashDispatchTimer) clearTimeout(this.slashDispatchTimer);
+				this.slashDispatchTimer = setTimeout(() => this.clearSlashDispatch(), 0);
+			}
 			this.pi.sendUserMessage(job.prompt, { deliverAs: "followUp", expandPromptTemplates: true });
 			// Only now is the prompt on its way: a throw above must leave nothing in flight.
 			// Slash commands handled by an extension do not trigger an LLM turn (and therefore
-			// never emit `agent_settled`), so skip tracking them to avoid stale entries.
+			// never emit `agent_settled`), so skip tracking them directly; prompt templates
+			// that expand into a turn are captured by the `before_agent_start` handler above.
 			if (!isSlashCommand) {
 				this.inFlight.add(job.prompt);
 			}
@@ -450,6 +479,7 @@ export class CronScheduler {
 
 			this.emitChange({ type: "fire", job });
 		} catch (error) {
+			this.clearSlashDispatch();
 			// A stale ctx (session replaced underneath a deferred delivery) throws here;
 			// nothing of the old session may be written or shown any more.
 			if (!this.stopped) {
