@@ -286,16 +286,12 @@ After completing a step, include a [DONE:n] tag in your response.`,
 
 		if (!planModeEnabled || !ctx.hasUI) return;
 
-		// Extract todos from last assistant message
+		// Extract todos from last assistant message; only prompt when this turn produced a plan
 		const lastAssistant = [...event.messages].reverse().find(isAssistantMessage);
-		if (lastAssistant) {
-			const extracted = extractTodoItems(getTextContent(lastAssistant));
-			if (extracted.length > 0) {
-				todoItems = extracted;
-			}
-		}
+		const extracted = lastAssistant ? extractTodoItems(getTextContent(lastAssistant)) : [];
+		if (extracted.length === 0) return;
 
-		if (todoItems.length === 0) return;
+		todoItems = extracted;
 		persistState();
 
 		// Show plan steps and prompt for next action

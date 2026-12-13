@@ -244,4 +244,18 @@ describe("plan-mode extension", () => {
 		expect(activeTools()).toEqual(["read", "bash", "edit", "write"]);
 		expect(await triggerToolCall("bash", "rm -rf /tmp/x")).toBeUndefined();
 	});
+
+	it("does not re-prompt the action dialog on follow-up turns without a new Plan: section", async () => {
+		const { ctx, runCommand, triggerAgentEnd } = setup({
+			selectChoice: "Stay in plan mode",
+		});
+
+		await runCommand("plan");
+		await triggerAgentEnd("Plan:\n1. First step\n2. Second step");
+		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
+
+		// Follow-up discussion in plan mode that does not contain a new Plan: section
+		await triggerAgentEnd("Sure, here is more context about step 1.");
+		expect(ctx.ui.select).toHaveBeenCalledTimes(1);
+	});
 });
