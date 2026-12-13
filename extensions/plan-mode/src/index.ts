@@ -279,10 +279,12 @@ After completing a step, include a [DONE:n] tag in your response.`,
 		if (!executionMode || todoItems.length === 0) return;
 		if (!isAssistantMessage(event.message)) return;
 
-		markCompletedSteps(getTextContent(event.message), todoItems);
+		const marked = markCompletedSteps(getTextContent(event.message), todoItems);
 		// Always refresh: cheap, keeps the widget consistent even when nothing matched.
 		updateStatus(ctx);
-		persistState();
+		if (marked > 0) {
+			persistState();
+		}
 	});
 
 	// Handle plan completion and plan mode UI

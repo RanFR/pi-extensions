@@ -288,4 +288,20 @@ describe("plan-mode extension", () => {
 		expect(activeTools()).toContain("write");
 		expect(activeTools()).toContain("dynamic_tool");
 	});
+
+	it("does not append duplicate state entries on turn_end when no step changed", async () => {
+		const { appendEntry, runCommand, trigger, triggerAgentEnd } = setup({
+			selectChoice: "Execute the plan (track progress)",
+		});
+
+		await runCommand("plan");
+		await triggerAgentEnd("Plan:\n1. First step\n2. Second step");
+		appendEntry.mockClear();
+
+		await trigger("turn_end", { type: "turn_end", message: createAssistantMessage("Still working on step 1...") });
+		expect(appendEntry).not.toHaveBeenCalled();
+
+		await trigger("turn_end", { type: "turn_end", message: createAssistantMessage("Finished [DONE:1]") });
+		expect(appendEntry).toHaveBeenCalledTimes(1);
+	});
 });

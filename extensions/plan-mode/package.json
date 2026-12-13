@@ -1,6 +1,6 @@
 {
 	"name": "plan-mode",
-	"version": "0.2.7",
+	"version": "0.2.8",
 	"private": true,
 	"type": "module",
 	"description": "只读探索与计划执行模式：/plan 切换只读计划模式，/steps 查看计划进度，Ctrl+Alt+P 快捷键",
