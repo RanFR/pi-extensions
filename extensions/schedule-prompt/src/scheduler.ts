@@ -395,7 +395,12 @@ export class CronScheduler {
 	 */
 	private deliverInline(job: CronJob): void {
 		try {
-			if (this.probeSession() === "busy") {
+			const isSlashCommand = job.prompt.startsWith("/");
+			const sessionState = this.probeSession();
+			// Extension commands execute immediately in pi even while streaming (bypassing
+			// `deliverAs: "followUp"`), which would interrupt an active turn — e.g. `/batch`
+			// switches sessions. Defer slash-prefixed prompts until the session is idle.
+			if (sessionState === "busy" || (isSlashCommand && sessionState === "running")) {
 				this.deferInline(job);
 				return;
 			}
@@ -427,9 +432,15 @@ export class CronScheduler {
 			);
 
 			// Then send the actual prompt to the agent — this is the single LLM-visible delivery.
-			this.pi.sendUserMessage(job.prompt, { deliverAs: "followUp" });
+			// `expandPromptTemplates: true` lets scheduled prompts dispatch extension commands
+			// (such as `/batch ...`), skills, and prompt templates just like manual user input.
+			this.pi.sendUserMessage(job.prompt, { deliverAs: "followUp", expandPromptTemplates: true });
 			// Only now is the prompt on its way: a throw above must leave nothing in flight.
-			this.inFlight.add(job.prompt);
+			// Slash commands handled by an extension do not trigger an LLM turn (and therefore
+			// never emit `agent_settled`), so skip tracking them to avoid stale entries.
+			if (!isSlashCommand) {
+				this.inFlight.add(job.prompt);
+			}
 
 			// Single storage write of an inline fire. No "running" state exists for it,
 			// in memory or on disk: the delivery is over before anything could observe

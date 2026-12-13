@@ -470,7 +470,10 @@ describe("CronScheduler — inline path is unaffected by mock", () => {
 		expect(mockRunSubagentOnce).not.toHaveBeenCalled();
 		// Inline path: marker + sendUserMessage
 		expect(pi.sendMessage).toHaveBeenCalledTimes(1);
-		expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", { deliverAs: "followUp" });
+		expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", {
+			deliverAs: "followUp",
+			expandPromptTemplates: true,
+		});
 	});
 
 	it("inline marker uses empty content and is shown only (triggerTurn: false)", async () => {
@@ -1023,7 +1026,10 @@ describe("CronScheduler — fresh snapshot execution", () => {
 		const staleClosure = exampleJob({ id: "j", prompt: "OLD prompt" });
 		await (scheduler as any).executeJob(staleClosure);
 
-		expect(pi.sendUserMessage).toHaveBeenCalledWith("NEW prompt", { deliverAs: "followUp" });
+		expect(pi.sendUserMessage).toHaveBeenCalledWith("NEW prompt", {
+			deliverAs: "followUp",
+			expandPromptTemplates: true,
+		});
 	});
 
 	it("routes to a subagent using the fresh snapshot's model", async () => {
@@ -1283,8 +1289,48 @@ describe("CronScheduler — inline delivery waits for a busy session", () => {
 		await (scheduler as any).executeJob(exampleJob());
 
 		expect(pi.sendUserMessage).toHaveBeenCalledOnce();
-		expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", { deliverAs: "followUp" });
+		expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", {
+			deliverAs: "followUp",
+			expandPromptTemplates: true,
+		});
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("defers slash commands while an agent run is active, then delivers once idle", async () => {
+		const pi = makePi();
+		let idle = false;
+		const ctx = makeCtx("test-session", { isIdle: () => idle, signal: new AbortController().signal });
+		const job = exampleJob({ prompt: "/batch test.md --dry-run" });
+		const storage = makeStorage([job]);
+		const scheduler = new CronScheduler(storage, pi, ctx);
+
+		await (scheduler as any).executeJob(job);
+		expect(pi.sendMessage).not.toHaveBeenCalled();
+		expect(pi.sendUserMessage).not.toHaveBeenCalled();
+
+		idle = true;
+		ctx.signal = undefined;
+		vi.advanceTimersByTime(1000);
+		expect(pi.sendMessage).toHaveBeenCalledOnce();
+		expect(pi.sendUserMessage).toHaveBeenCalledOnce();
+		expect(pi.sendUserMessage).toHaveBeenCalledWith("/batch test.md --dry-run", {
+			deliverAs: "followUp",
+			expandPromptTemplates: true,
+		});
+		// Slash commands handled by extensions do not emit `agent_settled`, so they are not tracked in `inFlight`.
+		expect(
+			scheduler.isInsideScheduledPrompt({
+				getBranch: () => [
+					{
+						type: "message",
+						id: "m1",
+						parentId: null,
+						timestamp: "",
+						message: { role: "user", content: "/batch test.md --dry-run", timestamp: 0 },
+					},
+				],
+			}),
+		).toBe(false);
 	});
 
 	it("defers while pi is busy with a non-agent operation, then delivers once idle", async () => {
@@ -1308,7 +1354,10 @@ describe("CronScheduler — inline delivery waits for a busy session", () => {
 		vi.advanceTimersByTime(1);
 		expect(pi.sendMessage).toHaveBeenCalledOnce();
 		expect(pi.sendUserMessage).toHaveBeenCalledOnce();
-		expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", { deliverAs: "followUp" });
+		expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", {
+			deliverAs: "followUp",
+			expandPromptTemplates: true,
+		});
 		// Marker lands right before the prompt, as in the immediate path.
 		expect(pi.sendMessage.mock.calls[0][0].details.prompt).toBe("do the thing");
 		expect(storage.getJob("job-1")).toMatchObject({ lastStatus: "success", runCount: 1 });
@@ -1481,7 +1530,10 @@ describe("CronScheduler — long waits", () => {
 
 			vi.advanceTimersByTime(1 * DAY + 1000);
 			expect(pi.sendUserMessage).toHaveBeenCalledTimes(1);
-			expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", { deliverAs: "followUp" });
+			expect(pi.sendUserMessage).toHaveBeenCalledWith("do the thing", {
+				deliverAs: "followUp",
+				expandPromptTemplates: true,
+			});
 			// Ran once, so it is disabled, and nothing is left to fire a second time.
 			expect(storage.getJob("job-1")?.enabled).toBe(false);
 			vi.advanceTimersByTime(30 * DAY);
