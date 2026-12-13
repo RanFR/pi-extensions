@@ -15,10 +15,8 @@
 		"croner": "10.0.1",
 		"nanoid": "5.1.16"
 	},
-	"devDependencies": {
-		"@earendil-works/pi-agent-core": "1.9.1"
-	},
 	"peerDependencies": {
+		"@earendil-works/pi-agent-core": "*",
 		"@earendil-works/pi-ai": "*",
 		"@earendil-works/pi-coding-agent": "*",
 		"@earendil-works/pi-tui": "*",
