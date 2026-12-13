@@ -504,6 +504,7 @@ describe("schedule_prompt — inactive extension instance", () => {
 			makeCtx(),
 		);
 		expect(refused.details?.error).toContain("not available in this session");
+		expect((refused as { isError?: boolean }).isError).toBe(true);
 
 		active = true;
 		const allowed = await tool.execute(
@@ -514,5 +515,12 @@ describe("schedule_prompt — inactive extension instance", () => {
 			makeCtx(),
 		);
 		expect(allowed.details?.error).toBeUndefined();
+	});
+
+	it("marks error results with isError: true", async () => {
+		const { tool } = buildTool();
+		const res = await tool.execute("call", { action: "remove", jobId: "missing" } as any, undefined, undefined, makeCtx());
+		expect(res.details?.error).toBeDefined();
+		expect((res as { isError?: boolean }).isError).toBe(true);
 	});
 });

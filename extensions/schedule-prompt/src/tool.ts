@@ -61,6 +61,7 @@ export function createCronTool(
 				return {
 					content: [{ type: "text", text: `✗ Error: ${INACTIVE_MESSAGE}` }],
 					details: { action: params.action, jobs: [], error: INACTIVE_MESSAGE },
+					isError: true,
 				};
 			}
 
@@ -262,7 +263,10 @@ export function createCronTool(
 				}
 			} catch (error) {
 				details.error = error instanceof Error ? error.message : String(error);
-				return ok(`✗ Error: ${details.error}`);
+				return {
+					...ok(`✗ Error: ${details.error}`),
+					isError: true,
+				};
 			}
 		},
 
