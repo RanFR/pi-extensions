@@ -57,6 +57,8 @@ export interface WorkingTreeDiff {
 const GIT_TIMEOUT_MS = 30_000;
 /** Diffs can be huge; cap well below pi.exec's 256 MiB default. */
 const DIFF_MAX_BUFFER = 8 * 1024 * 1024;
+/** Maximum concurrent `git diff --no-index` processes for untracked files. */
+const UNTRACKED_DIFF_CONCURRENCY = 8;
 
 /**
  * Hooks are disabled so /diff and /review never execute repo-local scripts. Paths are
@@ -193,23 +195,34 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<({ 
 		.map((line) => line.trim())
 		.filter((line) => line.length > 0);
 
-	let untrackedDiff = "";
-	const warnings: string[] = [];
-	for (const file of untrackedFiles) {
-		// git diff --no-index exits 1 when differences exist; that is success here.
-		const result = await exec("git", [...BASE_ARGS, "diff", ...DIFF_FLAGS, "--no-index", "--", "/dev/null", file], {
-			cwd,
-			timeout: GIT_TIMEOUT_MS,
-			maxBuffer: DIFF_MAX_BUFFER,
-		});
-		if (result.code === 0 || result.code === 1) {
-			untrackedDiff += result.stdout;
-			continue;
-		}
-		// One unreadable file must not hide the others, but it must not vanish either.
-		const reason = result.stderr.trim().split("\n")[0];
-		warnings.push(`could not show the untracked file ${file}${reason ? `: ${reason}` : ""}`);
-	}
+	const untrackedDiffs: string[] = new Array(untrackedFiles.length).fill("");
+	const untrackedWarnings: Array<string | undefined> = new Array(untrackedFiles.length).fill(undefined);
+	let nextIndex = 0;
+	const workerCount = Math.min(UNTRACKED_DIFF_CONCURRENCY, untrackedFiles.length);
+	await Promise.all(
+		Array.from({ length: workerCount }, async () => {
+			while (nextIndex < untrackedFiles.length) {
+				const idx = nextIndex++;
+				const file = untrackedFiles[idx];
+				// git diff --no-index exits 1 when differences exist; that is success here.
+				const result = await exec("git", [...BASE_ARGS, "diff", ...DIFF_FLAGS, "--no-index", "--", "/dev/null", file], {
+					cwd,
+					timeout: GIT_TIMEOUT_MS,
+					maxBuffer: DIFF_MAX_BUFFER,
+				});
+				if (result.code === 0 || result.code === 1) {
+					untrackedDiffs[idx] = result.stdout;
+					continue;
+				}
+				// One unreadable file must not hide the others, but it must not vanish either.
+				const reason = result.stderr.trim().split("\n")[0];
+				untrackedWarnings[idx] = `could not show the untracked file ${file}${reason ? `: ${reason}` : ""}`;
+			}
+		}),
+	);
+
+	const untrackedDiff = untrackedDiffs.join("");
+	const warnings = untrackedWarnings.filter((w): w is string => w !== undefined);
 
 	return { ok: true, diff: tracked + untrackedDiff, warnings };
 }
