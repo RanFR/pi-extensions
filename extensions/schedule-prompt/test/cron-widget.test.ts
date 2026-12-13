@@ -74,4 +74,31 @@ describe("CronWidget — render", () => {
 		const widgetImpl = widgetFactory(null, theme);
 		expect(() => widgetImpl.render(100)).not.toThrow();
 	});
+
+	it("keeps each job row on a single line at 80 columns", () => {
+		const job = exampleJob({
+			name: "Long Job Name Here",
+			prompt: "Run a comprehensive check across the whole repository",
+			model: "sonnet",
+			notify: true,
+			runCount: 12,
+		});
+		const storage = makeStorage([job]);
+		const scheduler = makeScheduler([job]);
+		const pi = makePi();
+		const ctx = makeCtx();
+
+		const widget = new CronWidget(storage, scheduler as any, pi, () => true, "test-session");
+		widget.show(ctx);
+
+		const widgetFactory = ctx.ui.setWidget.mock.calls[0][1];
+		const theme = {
+			fg: (_c: string, s: string) => s,
+			bold: (s: string) => s,
+		};
+		const widgetImpl = widgetFactory(null, theme);
+		const wideLines = widgetImpl.render(120);
+		const narrowLines = widgetImpl.render(80);
+		expect(narrowLines.length).toBe(wideLines.length);
+	});
 });

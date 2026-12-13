@@ -7,7 +7,7 @@
 
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder } from "@earendil-works/pi-coding-agent";
-import { Container, Spacer, Text, type TUI } from "@earendil-works/pi-tui";
+import { Container, Spacer, Text, type TUI, truncateToWidth } from "@earendil-works/pi-tui";
 import { CronScheduler, formatISOShort, humanizeCron } from "../scheduler.ts";
 import type { CronStorage } from "../storage.ts";
 import type { CronJob } from "../types.ts";
@@ -159,29 +159,36 @@ export class CronWidget {
 		container.addChild(new DynamicBorder(borderColor));
 		container.addChild(new Text(theme.fg("accent", theme.bold("Scheduled Prompts")) + theme.fg("dim", ` (${jobs.length} jobs)`), 1, 0));
 		container.addChild(new Spacer(1));
-		container.addChild(new Text(jobs.map((job) => this.renderRow(job, theme)).join("\n"), 1, 0));
+		const innerWidth = Math.max(20, width - 2);
+		container.addChild(new Text(jobs.map((job) => this.renderRow(job, theme, innerWidth)).join("\n"), 1, 0));
 		container.addChild(new DynamicBorder(borderColor));
 
 		return container.render(width);
 	}
 
-	private renderRow(job: CronJob, theme: Theme): string {
-		const name = pad(job.name, NAME_W);
+	private renderRow(job: CronJob, theme: Theme, maxWidth: number): string {
+		const compact = maxWidth < 96;
+		const nameW = compact ? Math.min(NAME_W, 14) : NAME_W;
+		const schedW = compact ? Math.min(SCHEDULE_W, 14) : SCHEDULE_W;
+		const promptW = compact ? Math.max(10, Math.min(PROMPT_W, maxWidth - nameW - schedW - TIME_W - 14)) : PROMPT_W;
+
+		const name = pad(job.name, nameW);
 		const nameText = job.enabled ? theme.fg("text", name) : theme.fg("muted", name);
-		const scheduleText = theme.fg("dim", pad(scheduleLabel(job), SCHEDULE_W));
-		const promptText = theme.fg("dim", pad(job.prompt, PROMPT_W));
+		const scheduleText = theme.fg("dim", pad(scheduleLabel(job), schedW));
+		const promptText = theme.fg("dim", pad(job.prompt, promptW));
 
 		// Next run works for all job types, not just cron — see computeNextRun.
 		const nextRun = this.scheduler.computeNextRun(job);
 		const nextText = pad(nextRun ? formatRelativeTime(nextRun) : "-", TIME_W);
-		const lastText = job.lastRun ? pad(formatRelativeTime(job.lastRun), TIME_W) : theme.fg("dim", pad("never", TIME_W));
+		const lastText = compact ? "" : ` ${job.lastRun ? pad(formatRelativeTime(job.lastRun), TIME_W) : theme.fg("dim", pad("never", TIME_W))}`;
 		const countText = theme.fg("accent", (job.runCount ?? 0).toString().padEnd(3));
 
 		// Model badge (only for jobs that run in a subagent).
 		// Trailing "!" marks jobs that wake the parent agent on completion (notify=true).
 		const modelBadge = job.model ? ` ${theme.fg("accent", `[${truncate(job.model, MODEL_W)}${job.notify ? "!" : ""}]`)}` : "";
 
-		return ` ${jobStatusIcon(job, theme)} ${nameText} ${scheduleText} ${promptText} ${nextText} ${lastText} ${countText}${modelBadge}`;
+		const row = ` ${jobStatusIcon(job, theme)} ${nameText} ${scheduleText} ${promptText} ${nextText}${lastText} ${countText}${modelBadge}`;
+		return truncateToWidth(row, maxWidth);
 	}
 
 	/**
