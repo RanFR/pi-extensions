@@ -175,25 +175,31 @@ async function releaseSession(session: AgentSession): Promise<void> {
 
 export function resolveModel(registry: Pick<ModelRegistry, "find" | "getAvailable">, modelStr: string): Model<Api> | undefined {
 	let fuzzyNeedle = modelStr;
+	let providerFilter: string | undefined;
 	const slash = modelStr.indexOf("/");
 	if (slash !== -1) {
 		const provider = modelStr.slice(0, slash);
 		const id = modelStr.slice(slash + 1);
 		const found = registry.find(provider, id);
 		if (found) return found;
-		// Slash-form didn't exact-match; fuzzy against the id portion only —
-		// matching against "anthropic/haiku" would never find anything since model
-		// ids don't include the provider prefix.
+		// Slash-form didn't exact-match; fuzzy against the id portion within the same provider.
 		fuzzyNeedle = id;
+		providerFilter = provider.toLowerCase();
 	}
 
 	const needle = fuzzyNeedle.toLowerCase();
-	const candidates = registry.getAvailable();
-	return (
-		candidates.find((m) => m.id.toLowerCase() === needle) ??
-		candidates.find((m) => m.id.toLowerCase().includes(needle)) ??
-		candidates.find((m) => m.name.toLowerCase().includes(needle))
-	);
+	const all = registry.getAvailable();
+	const candidates = providerFilter ? all.filter((m) => m.provider.toLowerCase() === providerFilter) : all;
+
+	const exact = candidates.find((m) => m.id.toLowerCase() === needle);
+	if (exact) return exact;
+
+	const byId = candidates.filter((m) => m.id.toLowerCase().includes(needle));
+	if (byId.length === 1) return byId[0];
+	if (byId.length > 1) return undefined;
+
+	const byName = candidates.filter((m) => m.name.toLowerCase().includes(needle));
+	return byName.length === 1 ? byName[0] : undefined;
 }
 
 /** Text of the most recent assistant message that has any; "" when none does. */

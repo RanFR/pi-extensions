@@ -62,6 +62,14 @@ describe("resolveModel", () => {
 		expect(resolveModel(makeRegistry(), "anthropic/claude-opus-4-6")).toEqual(MODELS[0]);
 	});
 
+	it("returns undefined on ambiguous fuzzy match instead of silently picking the first", () => {
+		expect(resolveModel(makeRegistry(), "claude")).toBeUndefined();
+	});
+
+	it("restricts slash-form fuzzy fallback to the specified provider", () => {
+		expect(resolveModel(makeRegistry(), "openai/haiku")).toBeUndefined();
+	});
+
 	it("falls through to fuzzy when provider/id is not exact", () => {
 		// 'anthropic/haiku' is not a real id; the slash branch fails registry.find,
 		// then fuzzy match scans the full string against id/name and still picks haiku.
