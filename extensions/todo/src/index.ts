@@ -209,6 +209,13 @@ export default function (pi: ExtensionAPI) {
 		label: "Todo",
 		description:
 			"Manage a todo list. Actions: list, add (text), set (items: replace the whole plan in one call), toggle (id), clear. Every mutation returns the full list.",
+		promptSnippet: "Track multi-step task plans and progress with a structured todo list.",
+		promptGuidelines: [
+			"For requests with 3 or more distinct items or multi-step work, create a todo list with set before starting.",
+			"Toggle each item immediately after completing it instead of batch-updating at the end.",
+			"Add new actionable items as soon as they come up mid-task.",
+			"Skip the todo tool for simple single-step requests.",
+		],
 		parameters: TodoParams,
 
 		async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {

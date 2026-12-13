@@ -42,7 +42,14 @@ export function createCronTool(
 		name: "schedule_prompt",
 		label: "Schedule Prompt",
 		description:
-			"IMPORTANT: For action='add', you MUST provide both 'schedule' parameter AND 'prompt' parameter. Schedule prompts at times/intervals. Schedule formats: cron ('0 * * * * *' = every minute; traditional 5-field unix cron like '0 9 * * *' is normalized automatically), ISO timestamp, relative time (+10s, +5m, +1h), or interval (5m, 1h). Type defaults to 'cron', use 'once' for relative/ISO times. Actions: add (needs schedule+prompt), list, remove/enable/disable/update (need jobId), cleanup.",
+			"Schedule prompts at specific times, relative delays, or recurring intervals. Schedule formats: cron ('0 * * * * *' = every minute; 5-field unix cron like '0 9 * * *' is normalized automatically), ISO timestamp, relative time (+10s, +5m, +1h), or interval (5m, 1h). Actions: add, list, remove, enable, disable, update, cleanup.",
+		promptSnippet: "Schedule one-shot or recurring prompts to run later in the current session or a background subagent.",
+		promptGuidelines: [
+			'For action="add", always provide both schedule and prompt.',
+			'Set type="once" when scheduling with relative times (e.g. +10s, +5m) or ISO timestamps; type defaults to "cron".',
+			"For remove, enable, disable, or update, provide jobId; call list first if you do not know the jobId.",
+			"Use schedule_prompt when the user asks to run a reminder, delayed follow-up, or recurring check automatically.",
+		],
 		parameters: CronToolParams,
 
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx: ExtensionToolContext) {
