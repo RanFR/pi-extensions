@@ -271,4 +271,21 @@ describe("plan-mode extension", () => {
 		expect(res?.messages).toHaveLength(2);
 		expect(res?.messages.some((m) => (m as { customType?: string }).customType === "plan-execution-context")).toBe(false);
 	});
+
+	it("preserves tools added by other extensions while in plan mode when restoring", async () => {
+		const { activeTools, runCommand, setActiveTools } = setup({
+			activeTools: ["read", "bash", "edit", "write"],
+		});
+
+		await runCommand("plan");
+		expect(activeTools()).not.toContain("edit");
+
+		// Another extension activates a tool while in plan mode
+		setActiveTools([...activeTools(), "dynamic_tool"]);
+
+		await runCommand("plan");
+		expect(activeTools()).toContain("edit");
+		expect(activeTools()).toContain("write");
+		expect(activeTools()).toContain("dynamic_tool");
+	});
 });

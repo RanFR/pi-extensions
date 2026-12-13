@@ -30,7 +30,6 @@ interface PlanModeState {
 	enabled: boolean;
 	todos?: TodoItem[];
 	executing?: boolean;
-	toolsBeforePlanMode?: string[];
 }
 
 // Type guard for assistant messages
@@ -55,7 +54,8 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 	let planModeEnabled = false;
 	let executionMode = false;
 	let todoItems: TodoItem[] = [];
-	let toolsBeforePlanMode: string[] | undefined;
+	let removedTools: Array<{ name: string; index: number }> | undefined;
+	let addedTools: string[] | undefined;
 
 	pi.registerFlag("plan", {
 		description: "Start in plan mode (read-only exploration)",
@@ -102,15 +102,30 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 	}
 
 	function enablePlanModeTools(): void {
-		if (toolsBeforePlanMode === undefined) {
-			toolsBeforePlanMode = pi.getActiveTools();
+		const active = pi.getActiveTools();
+		if (removedTools === undefined) {
+			removedTools = active.flatMap((name, index) => (PLAN_MODE_DISABLED_TOOLS.has(name) ? [{ name, index }] : []));
+			addedTools = PLAN_MODE_TOOLS.filter((name) => !active.includes(name));
 		}
-		pi.setActiveTools(getPlanModeTools(toolsBeforePlanMode));
+		pi.setActiveTools(getPlanModeTools(active));
 	}
 
 	function restoreNormalModeTools(): void {
-		pi.setActiveTools(toolsBeforePlanMode ?? getNormalModeTools(pi.getActiveTools()));
-		toolsBeforePlanMode = undefined;
+		const active = pi.getActiveTools();
+		if (removedTools !== undefined) {
+			const addedSet = new Set(addedTools ?? []);
+			const restored = active.filter((name) => !addedSet.has(name));
+			for (const { name, index } of removedTools) {
+				if (!restored.includes(name)) {
+					restored.splice(Math.min(index, restored.length), 0, name);
+				}
+			}
+			pi.setActiveTools(uniqueToolNames(restored));
+		} else {
+			pi.setActiveTools(getNormalModeTools(active));
+		}
+		removedTools = undefined;
+		addedTools = undefined;
 	}
 
 	function persistState(): void {
@@ -118,7 +133,6 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 			enabled: planModeEnabled,
 			todos: todoItems,
 			executing: executionMode,
-			toolsBeforePlanMode,
 		});
 	}
 
@@ -360,9 +374,9 @@ After completing a step, include a [DONE:n] tag in your response.`;
 			planModeEnabled = planModeEntry.data.enabled ?? planModeEnabled;
 			todoItems = (planModeEntry.data.todos ?? []).map((t) => ({ ...t }));
 			executionMode = planModeEntry.data.executing ?? executionMode;
-			toolsBeforePlanMode = planModeEntry.data.toolsBeforePlanMode ? [...planModeEntry.data.toolsBeforePlanMode] : undefined;
 		} else if (!wasPlanMode) {
-			toolsBeforePlanMode = undefined;
+			removedTools = undefined;
+			addedTools = undefined;
 		}
 
 		// On resume: re-scan messages on the active branch AFTER the last "plan-mode-execute"
