@@ -188,9 +188,19 @@ describe("markCompletedSteps", () => {
 
 	it("marks all remaining steps for whole-plan completion phrasings", () => {
 		expect(allStepsComplete("All steps complete, wrapping up")).toBe(true);
+		expect(allStepsComplete("All steps are done.")).toBe(true);
 		expect(allStepsComplete("Every step is finished")).toBe(true);
 		expect(allStepsComplete("The plan is done")).toBe(true);
 		expect(allStepsComplete("Step 1 complete, moving on")).toBe(false);
+	});
+
+	it("ignores negated, conditional, or interrogative completion phrasings", () => {
+		expect(allStepsComplete("Not all steps complete: two remain")).toBe(false);
+		expect(allStepsComplete("The plan is not complete yet.")).toBe(false);
+		expect(allStepsComplete("If the plan is complete, we can ship.")).toBe(false);
+		expect(allStepsComplete("Once all steps are done, run the tests.")).toBe(false);
+		expect(allStepsComplete("Are all steps complete?")).toBe(false);
+		expect(allStepsComplete("When every step is finished, notify me.")).toBe(false);
 	});
 
 	it("doesn't double-complete already completed items", () => {

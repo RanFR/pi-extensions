@@ -85,11 +85,20 @@ export function markCompletedSteps(text: string, items: TodoItem[]): number {
 	return marked;
 }
 
+const COMPLETION_PHRASE =
+	/\b(?:all|every)\s+steps?\s+(?:(?:are|is)\s+)?(?:done|complete|completed|finished)\b|\b(?:the\s+)?plan\s+(?:is\s+)?(?:complete|completed|done)\b/i;
+const NEGATION_OR_CONDITIONAL =
+	/\b(?:not|never|aren't|isn't|haven't|don't|cannot|can't|won't|without|yet|if|when|once|until|unless|before|after|assuming|suppose|whether|should|would|could)\b/i;
+
 // Whole-plan completion phrasing, used as a fallback when the model summarizes
 // without [DONE:n] tags. Only consulted on the run's final message (agent_end).
 export function allStepsComplete(message: string): boolean {
-	return (
-		/(?:all|every)\s+steps?\s+(?:are|is\s+)?(?:done|complete|completed|finished)/i.test(message) ||
-		/\b(?:the\s+)?plan\s+(?:is\s+)?(?:complete|completed|done)\b/i.test(message)
-	);
+	for (const raw of message.split(/(?<=[.!?])\s+|\n+/)) {
+		const sentence = raw.trim();
+		if (!sentence || sentence.endsWith("?")) continue;
+		if (!COMPLETION_PHRASE.test(sentence)) continue;
+		if (NEGATION_OR_CONDITIONAL.test(sentence)) continue;
+		return true;
+	}
+	return false;
 }
