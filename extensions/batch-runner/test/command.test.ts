@@ -63,6 +63,8 @@ interface SetupOpts {
 	holdSettle?: boolean;
 	newSessionCancelled?: boolean;
 	selectResponses?: string[];
+	/** The `retry` section of the fake pi.getSettings() (unset = the settings carry no retry section). */
+	retry?: unknown;
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -260,6 +262,8 @@ async function setup(worldOpts?: SetupOpts) {
 			world.command = cmdOpts;
 		},
 		sendUserMessage: (content: string, options?: { expandPromptTemplates?: boolean }) => makeSendFor(world.root)(content, options),
+		// Only the `retry` section of pi.getSettings() matters to the command layer.
+		getSettings: () => ({ retry: worldOpts?.retry }),
 	};
 
 	world.rootCtx = makeSessionCtx(world.root);
@@ -661,6 +665,76 @@ describe("command layer: normal execution and artifacts", () => {
 		expect(world.newSessionCalls).toEqual([{ name: undefined, hasSetup: false }]);
 		expect(world.appendSessionNames).toEqual([]);
 		expect(readDone(world).tasks[0]!.status).toBe("ok");
+	});
+});
+
+// ============================================================================
+// Default retries from pi's settings
+// ============================================================================
+
+describe("command layer: default retries from pi's settings", () => {
+	it("without --retries, a new batch takes retry.maxRetries from the settings", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { enabled: true, maxRetries: 5 } });
+		await cmd.handler("list.md", ctx);
+		expect(readDone(world).retries).toBe(5);
+	});
+
+	it("retry.maxRetries 0 in the settings is honored", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { maxRetries: 0 } });
+		await cmd.handler("list.md", ctx);
+		expect(readDone(world).retries).toBe(0);
+	});
+
+	it("retry.enabled false → built-in default 3, whatever maxRetries says", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { enabled: false, maxRetries: 0 } });
+		await cmd.handler("list.md", ctx);
+		expect(readDone(world).retries).toBe(3);
+	});
+
+	it("an invalid retry.maxRetries (pi does not validate settings.json) → built-in default 3", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { maxRetries: "5" } });
+		await cmd.handler("list.md", ctx);
+		expect(readDone(world).retries).toBe(3);
+	});
+
+	it("an empty retry section behaves as before (built-in default 3)", async () => {
+		const { world, cmd, ctx } = await setup({ retry: {} });
+		await cmd.handler("list.md", ctx);
+		expect(readDone(world).retries).toBe(3);
+	});
+
+	it("--retries overrides the settings for this run", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { maxRetries: 5 } });
+		await cmd.handler("list.md --retries 1", ctx);
+		expect(readDone(world).retries).toBe(1);
+	});
+
+	it("resume without --retries keeps the saved value even though the settings changed since", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { maxRetries: 2 }, selectResponses: ["Resume from where it stopped"] });
+		const prevSession = path.join(world.tmp, "prev.jsonl");
+		fs.writeFileSync(prevSession, "{}", "utf-8");
+		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "pending")], {
+			retries: 5,
+		});
+		await cmd.handler("list.md", ctx);
+
+		expect(readDone(world).retries).toBe(5);
+		expect(world.notifies.some((n) => n.message.includes("--retries="))).toBe(false);
+	});
+
+	it("resume with --retries overrides both the saved value and the settings, and says so", async () => {
+		const { world, cmd, ctx } = await setup({ retry: { maxRetries: 5 }, selectResponses: ["Resume from where it stopped"] });
+		const prevSession = path.join(world.tmp, "prev.jsonl");
+		fs.writeFileSync(prevSession, "{}", "utf-8");
+		writeProgress(world, [savedTask(1, "new", "ok", { sessionFile: prevSession }), savedTask(2, "continue", "pending")], {
+			retries: 4,
+		});
+		await cmd.handler("list.md --retries 0", ctx);
+
+		expect(readDone(world).retries).toBe(0);
+		expect(world.notifies.some((n) => n.message.includes("Resuming:") && n.message.includes("--retries=0 overrides the saved setting"))).toBe(
+			true,
+		);
 	});
 });
 

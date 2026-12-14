@@ -232,6 +232,10 @@ export interface EngineDeps {
 	onBatchEnd?: () => void;
 }
 
+/**
+ * Built-in task-level retry count: the fallback when `--retries` is absent and
+ * pi's `retry` settings give no usable value (see settings.ts).
+ */
 export const DEFAULT_RETRIES = 3;
 export const DEFAULT_ON_EXHAUST: OnExhaust = "pause";
 export const RETRY_DELAY_MS = 2_000;

@@ -5,8 +5,9 @@
  * window:
  * - By default each task runs in a fresh session (context isolation);
  * - Tasks marked "continue" reuse the previous task's session;
- * - A failed task retries automatically (--retries, default 3); once retries
- *   are exhausted, behavior follows --on-exhaust (default pause);
+ * - A failed task is retried at task level (--retries; unless given, the
+ *   default follows pi's `retry.maxRetries` setting, see src/settings.ts); once
+ *   retries are exhausted, behavior follows --on-exhaust (default pause);
  * - When everything finishes, a summary is shown and pi stays open.
  *
  * Usage:
@@ -27,8 +28,9 @@ import { startBatch, createStopHandle, type StartPoint, type StopHandle } from "
 import { ManifestParseError, parseManifest, tokenizeArgs } from "./parser.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";
+import { retriesFromSettings } from "./settings.ts";
 import type { BatchContext, BatchLeg, BatchState, BatchTask, EngineDeps, SettledBus, TaskRecord } from "./types.ts";
-import { DEFAULT_ON_EXHAUST, DEFAULT_RETRIES } from "./types.ts";
+import { DEFAULT_ON_EXHAUST } from "./types.ts";
 
 // User-facing strings (usage, notifications, dialogs) are in English, like those
 // of the other extensions. Manifest content (titles, prompts) is whatever the
@@ -226,7 +228,10 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			showStatus(ctx);
 			return;
 		}
-		await startBatchCommand(tokens, ctx);
+		// The settings are read here, on the pi facade of the factory run that
+		// registered this handler: it is the current one while a command runs,
+		// whereas the facade goes stale once the batch replaces the session.
+		await startBatchCommand(tokens, ctx, retriesFromSettings(pi.getSettings().retry));
 	}
 
 	// ------------------------------------------------------------------
@@ -302,7 +307,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// /batch <manifest> [options]
 	// ------------------------------------------------------------------
 
-	async function startBatchCommand(tokens: string[], ctx: ExtensionCommandContext): Promise<void> {
+	async function startBatchCommand(tokens: string[], ctx: ExtensionCommandContext, defaultRetries: number): Promise<void> {
 		// Pre-flight checks.
 		if (ctx.mode !== "tui") {
 			const msg = "/batch needs the interactive TUI mode (print/rpc/json modes have no interactive UI)";
@@ -319,10 +324,12 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			return;
 		}
 
-		// Option parsing. The explicit flags drive the resume override semantics:
-		// only options passed on this command line override the progress file's
-		// saved values (see the resume branch below).
-		const config = { retries: DEFAULT_RETRIES, onExhaust: DEFAULT_ON_EXHAUST, startAt: 1, dryRun: false };
+		// Option parsing. Precedence for the retry count, highest first: an explicit
+		// --retries on this command line; the value saved in the progress file when
+		// resuming (see the resume branch below); the default from pi's settings
+		// for a new batch. Only options passed on this command line override the
+		// progress file's saved values.
+		const config = { retries: defaultRetries, onExhaust: DEFAULT_ON_EXHAUST, startAt: 1, dryRun: false };
 		let retriesExplicit = false;
 		let onExhaustExplicit = false;
 		let startExplicit = false;
