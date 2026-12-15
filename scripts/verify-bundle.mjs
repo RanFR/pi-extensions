@@ -38,6 +38,7 @@ const EXPECTED = {
 	handoff: { tools: [], commands: ["handoff"] },
 	"plan-mode": { tools: [], commands: ["plan", "steps"] },
 	"prompt-loop": { tools: [], commands: ["loop"] },
+	"session-name": { tools: [], commands: ["session-name"] },
 	"schedule-prompt": { tools: ["schedule_prompt"], commands: ["schedule-prompt"] },
 	"shell-timeout": { tools: [], commands: [] },
 	todo: { tools: ["todo"], commands: ["todos"] },
