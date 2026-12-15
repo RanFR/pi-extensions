@@ -293,6 +293,7 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 			"plan-mode",
 			"prompt-loop",
 			"schedule-prompt",
+			"session-clear",
 			"session-name",
 			"shell-timeout",
 			"todo",

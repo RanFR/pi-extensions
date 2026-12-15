@@ -17,6 +17,7 @@
 | [plan-mode](extensions/plan-mode/)                 | 命令 `/plan` `/steps`、快捷键 `Ctrl+Alt+P`                     | 只读探索与计划执行模式：禁用写入工具与 bash 白名单、提取计划步骤、`[DONE:n]` 进度追踪与 widget                           | 无                 |
 | [handoff](extensions/handoff/)                     | 命令 `/handoff`                                                | 从当前会话分支提炼上下文与下一步目标，生成自包含提示词并切换到关联父会话的新会话                                         | 无                 |
 | [session-name](extensions/session-name/)           | 钩子、命令 `/session-name`                                     | 新会话首条提示词后，在后台用一次模型调用总结内容并命名（短提示词原样作名）；`/session-name` 按已有对话重新命名或临时开关 | 无                 |
+| [session-clear](extensions/session-clear/)         | 命令 `/clear`                                                  | 清空当前会话的对话与上下文，保留会话文件、ID 与名称；旧对话留在会话树里，`/tree` 可找回                                  | 无                 |
 
 每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。
 
