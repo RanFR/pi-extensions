@@ -2,8 +2,9 @@ import type { ExtensionAPI, ExtensionCommandContext, SessionEntry } from "@earen
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sessionClearExtension from "../src/index.ts";
 import { CLEAR_ENTRY_TYPE } from "../src/marker.ts";
+import * as purgeModule from "../src/purge.ts";
 
-const USAGE = "Usage: /clear";
+const USAGE = "Usage: /clear [--purge]";
 const CLEARED = "Session cleared. The earlier conversation stays in this session: /tree goes back to it";
 const QUEUED = `${CLEARED}. Queued messages are still pending and go out with the next prompt`;
 /** Of src/index.ts. */
@@ -25,6 +26,17 @@ const MODEL = {
 const PI_DEFAULT_LEVEL = "medium";
 
 const at = (seconds: number) => `2026-01-01T00:00:${String(seconds).padStart(2, "0")}.000Z`;
+/** The header of the new session ctx.newSession() creates. */
+const NEW_HEADER = { type: "session", version: 3, id: "new-session", timestamp: at(3), cwd: "/project" };
+const OLD_FILE = "/sessions/old.jsonl";
+const NEW_FILE = "/sessions/new.jsonl";
+
+/** A command as the fake pi records it. */
+interface CommandDefinition {
+	description?: string;
+	getArgumentCompletions?: (prefix: string) => Array<{ value: string }> | null;
+	handler: (args: string, ctx: ExtensionCommandContext) => Promise<void>;
+}
 
 function modelChange(id: string, parentId: string | null): SessionEntry {
 	return { type: "model_change", id, parentId, timestamp: at(0), provider: MODEL.provider, modelId: MODEL.id } as SessionEntry;
@@ -87,6 +99,26 @@ interface HostOptions {
 	setModel?: boolean | "throws";
 	/** The `defaultThinkingLevel` of settings.json, which pi's setModel() applies. Default: none. */
 	defaultLevel?: string;
+	/** Entries that are not on the active branch, as an earlier /clear leaves them. Default: none. */
+	dormant?: SessionEntry[];
+	/** The session's file. Default undefined: none, as for `pi --no-session`. */
+	file?: string;
+	/** The session's name. */
+	named?: string;
+	/** A name that lands while an aborted run settles. */
+	lateName?: string;
+	/** Default true: the host can ask. False is print mode. */
+	hasUI?: boolean;
+	/** What the user does with the confirmation dialog: agrees (default), says no, or dismisses it. */
+	answer?: "yes" | "no" | "dismiss";
+	/** What ctx.newSession() does: "ok" (default); "cancelled", as when another extension vetoes it. */
+	newSession?: "ok" | "cancelled";
+	/** The file pi has picked for the new session. Default "/sessions/new.jsonl"; null for one without a file. */
+	newFile?: string | null;
+	/** What becomes of the name in the new session: "file" (default); "throws". */
+	keepName?: "file" | "throws";
+	/** What becomes of the earlier file. Default "trash". */
+	discard?: "trash" | "deleted" | "kept";
 }
 
 /**
@@ -99,12 +131,52 @@ function setup(options: HostOptions = {}) {
 	const entries = options.entries ?? conversation();
 	const calls: string[] = [];
 	const notices: Array<{ message: string; type?: string }> = [];
-	const commands = new Map<string, { description?: string; handler: (args: string, ctx: ExtensionCommandContext) => Promise<void> }>();
+	const commands = new Map<string, CommandDefinition>();
 	const renderers = new Map<string, unknown>();
 	let idle = options.busy !== true;
 	let thinkingLevel: string | undefined = options.thinkingLevel === null ? undefined : (options.thinkingLevel ?? "high");
 	let editor = options.editor ?? "";
 	let attempts = 0;
+	let stale = false;
+	const names: string[] = options.named ? [options.named] : [];
+	const questions: Array<{ title: string; options: string[]; blockedKind?: string }> = [];
+	// The new session as ctx.newSession() hands it to setup() and withSession().
+	const newSm = {
+		getSessionFile: () => (options.newFile === null ? undefined : (options.newFile ?? NEW_FILE)),
+		getHeader: () => NEW_HEADER,
+		setSessionFile: vi.fn(),
+		appendSessionInfo: vi.fn((name: string) => {
+			calls.push(`appendSessionInfo:${name}`);
+		}),
+	};
+	const notices2: Array<{ message: string; type?: string }> = [];
+	const notify2 = vi.fn((message: string, type?: string) => {
+		calls.push(`notify2:${type}`);
+		notices2.push({ message, type });
+	});
+	const ctx2 = { ui: { notify: notify2 } } as unknown as ExtensionCommandContext;
+	// Writing the new session's file and getting rid of the earlier one are not this test's to do: both are stood in for.
+	const keepName = vi.spyOn(purgeModule, "keepName").mockImplementation(() => {
+		calls.push("keepName");
+		if (options.keepName === "throws") throw new Error(`EACCES: permission denied, open '${newSm.getSessionFile()}'`);
+		return newSm.getSessionFile() ? "file" : "memory";
+	});
+	const discard = vi.spyOn(purgeModule, "discardSessionFile").mockImplementation(async (path: string) => {
+		calls.push(`discard:${path}`);
+		if (options.discard === "kept") return { outcome: "kept", error: "EBUSY: resource busy or locked" };
+		return { outcome: options.discard ?? "trash" };
+	});
+	const newSession = vi.fn(
+		async (sessionOptions: { setup?: (sm: unknown) => Promise<void>; withSession?: (replacement: ExtensionCommandContext) => Promise<void> }) => {
+			calls.push("newSession");
+			if (options.newSession === "cancelled") return { cancelled: true };
+			// As pi does it: setup() runs on the new session's manager, and by the time withSession() runs the old ctx is stale.
+			await sessionOptions.setup?.(newSm);
+			stale = true;
+			await sessionOptions.withSession?.(ctx2);
+			return { cancelled: false };
+		},
+	);
 
 	const appendEntry = vi.fn((customType: string, _data: unknown) => {
 		calls.push(`appendEntry:${customType}`);
@@ -123,10 +195,7 @@ function setup(options: HostOptions = {}) {
 		thinkingLevel = level;
 	});
 	const api = {
-		registerCommand: (
-			name: string,
-			definition: { description?: string; handler: (args: string, ctx: ExtensionCommandContext) => Promise<void> },
-		) => {
+		registerCommand: (name: string, definition: CommandDefinition) => {
 			commands.set(name, definition);
 		},
 		registerEntryRenderer: (customType: string, renderer: unknown) => {
@@ -146,6 +215,7 @@ function setup(options: HostOptions = {}) {
 		calls.push("waitForIdle");
 		idle = true;
 		entries.push(...(options.settlesWith ?? []));
+		if (options.lateName) names.push(options.lateName);
 	});
 	const navigateTree = vi.fn(async (targetId: string, _options: unknown) => {
 		attempts++;
@@ -157,6 +227,8 @@ function setup(options: HostOptions = {}) {
 		return { cancelled: false };
 	});
 	const notify = vi.fn((message: string, type?: string) => {
+		// pi's rule: the ctx of a session that has been replaced is stale, and using it throws.
+		if (stale) throw new Error("stale ctx");
 		calls.push(`notify:${type}`);
 		notices.push({ message, type });
 	});
@@ -180,20 +252,45 @@ function setup(options: HostOptions = {}) {
 		abort,
 		waitForIdle,
 		hasPendingMessages: () => options.pending === true,
+		hasUI: options.hasUI !== false,
+		newSession,
 		navigateTree,
-		sessionManager: { getBranch: () => entries, getLeafId: () => entries.at(-1)?.id ?? null },
-		ui: { notify, getEditorText, setEditorText },
+		sessionManager: {
+			getBranch: () => entries,
+			getLeafId: () => entries.at(-1)?.id ?? null,
+			getEntries: () => [...entries, ...(options.dormant ?? [])],
+			getSessionFile: () => options.file,
+			getSessionName: () => names.at(-1),
+		},
+		ui: {
+			notify,
+			getEditorText,
+			setEditorText,
+			select: async (title: string, selectOptions: string[], dialogOptions?: { blockedKind?: string }) => {
+				calls.push("select");
+				questions.push({ title, options: selectOptions, blockedKind: dialogOptions?.blockedKind });
+				// As the user would answer: a habitual Enter lands on whatever the dialog starts on.
+				if (options.answer === "dismiss") return undefined;
+				return options.answer === "no" ? "No" : "Yes, purge it";
+			},
+		},
 	} as unknown as ExtensionCommandContext;
 
 	return {
 		ctx,
 		calls,
 		notices,
+		notices2,
+		questions,
 		commands,
 		renderers,
 		entries,
 		abort,
 		waitForIdle,
+		newSession,
+		newSm,
+		keepName,
+		discard,
 		navigateTree,
 		appendEntry,
 		setModel,
@@ -214,6 +311,7 @@ function setup(options: HostOptions = {}) {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 /** A clear that goes through, as the calls it makes in order: the session's level is "high" and the settings name no default. */
@@ -232,7 +330,9 @@ describe("registration", () => {
 	it("registers /clear with a renderer for its marker, and nothing else", () => {
 		const host = setup();
 		expect([...host.commands.keys()]).toEqual(["clear"]);
-		expect(host.commands.get("clear")?.description).toBe("Clear the conversation and free the context, keeping this session and its name");
+		expect(host.commands.get("clear")?.description).toBe(
+			"Clear the conversation, keeping this session and its name; --purge deletes it for good",
+		);
 		expect([...host.renderers.keys()]).toEqual([CLEAR_ENTRY_TYPE]);
 	});
 });
@@ -419,5 +519,159 @@ describe("what the emptied branch records", () => {
 		await host.run();
 		expect(host.setModel).toHaveBeenCalledTimes(1);
 		expect(host.setThinkingLevel).not.toHaveBeenCalled();
+	});
+});
+
+describe("/clear --purge", () => {
+	const PURGED = "Session purged: 4 messages deleted for good";
+	const named = (text: string) => `${text}, name kept: Named`;
+
+	it("is the one argument /clear takes, and the editor completes it", async () => {
+		const host = setup({ file: OLD_FILE });
+		const definition = host.commands.get("clear")!;
+		expect((await Promise.resolve(definition.getArgumentCompletions!("--p")))?.map((item) => item.value)).toEqual(["--purge"]);
+		expect(await Promise.resolve(definition.getArgumentCompletions!(""))).toHaveLength(1);
+		expect(await Promise.resolve(definition.getArgumentCompletions!("x"))).toBeNull();
+
+		await host.run("--purge");
+		expect(host.newSession).toHaveBeenCalledTimes(1);
+		for (const args of ["--purge extra", "purge", "--PURGE"]) {
+			// A fresh host each time: the one above belongs to a session that was replaced.
+			const refused = setup({ file: OLD_FILE });
+			await refused.run(args);
+			expect(refused.notices, JSON.stringify(args)).toEqual([{ message: USAGE, type: "error" }]);
+			expect(refused.newSession, JSON.stringify(args)).not.toHaveBeenCalled();
+		}
+	});
+
+	it("looks at the whole file: what an earlier /clear left on a branch is purged too", async () => {
+		const empty = [modelChange("a", null), thinkingLevelEntry("b", "a", "high")];
+		const dormant = setup({ entries: empty, dormant: [user("u1", "b", "First prompt"), assistant("s1", "u1", "First answer")] });
+		await dormant.run("--purge");
+		expect(dormant.newSession).toHaveBeenCalledTimes(1);
+
+		const nothing = setup({ entries: empty, file: OLD_FILE });
+		await nothing.run("--purge");
+		expect(nothing.notices).toEqual([{ message: "Session is already empty", type: "info" }]);
+		expect(nothing.newSession).not.toHaveBeenCalled();
+	});
+
+	it("asks first, saying what goes, and a refusal costs nothing", async () => {
+		const host = setup({ file: OLD_FILE, named: "Named", busy: true, answer: "no" });
+		await host.run("--purge");
+		expect(host.questions).toEqual([
+			{
+				title: 'Purge this session?\n4 messages and every branch of this session are deleted for good, and an empty session starts, named "Named". pi cannot undo this.',
+				options: ["No", "Yes, purge it"],
+				blockedKind: "permission",
+			},
+		]);
+		// Not even the run in progress is interrupted for a purge that does not happen.
+		expect(host.calls).toEqual(["select", "notify:info"]);
+		expect(host.notices).toEqual([{ message: "Purge cancelled", type: "info" }]);
+	});
+
+	it("takes a dismissed dialog for a no", async () => {
+		const host = setup({ file: OLD_FILE, named: "Named", busy: true, answer: "dismiss" });
+		await host.run("--purge");
+		expect(host.calls).toEqual(["select", "notify:info"]);
+		expect(host.notices).toEqual([{ message: "Purge cancelled", type: "info" }]);
+	});
+
+	it("counts what is there, one message included", async () => {
+		const host = setup({
+			file: OLD_FILE,
+			entries: [modelChange("a", null), user("u1", "a", "Only prompt")],
+			answer: "no",
+		});
+		await host.run("--purge");
+		expect(host.questions[0]?.title).toContain(
+			"1 message and every branch of this session are deleted for good, and an empty session starts. pi cannot undo this.",
+		);
+	});
+
+	it("does not purge where nothing can ask", async () => {
+		const host = setup({ file: OLD_FILE, hasUI: false });
+		await host.run("--purge");
+		expect(host.notices).toEqual([{ message: "Purge needs a confirmation, which this mode cannot ask for", type: "error" }]);
+		expect(host.newSession).not.toHaveBeenCalled();
+	});
+
+	it("starts a new session with the name on disk at once, and only then gets rid of the earlier file", async () => {
+		const host = setup({ file: OLD_FILE, named: "Named" });
+		await host.run("--purge");
+
+		expect(host.calls).toEqual(["select", "waitForIdle", "newSession", "keepName", `discard:${OLD_FILE}`, "notify2:info"]);
+		expect(host.keepName).toHaveBeenCalledWith(host.newSm, "Named");
+		expect(host.discard).toHaveBeenCalledWith(OLD_FILE);
+		// Reported in the new session: the old ctx is stale by then, and using it would have thrown.
+		expect(host.notices).toEqual([]);
+		expect(host.notices2).toEqual([{ message: `${named(PURGED)}. The earlier session file is in the trash`, type: "info" }]);
+	});
+
+	it("interrupts a run in progress once the purge is agreed to, and counts and names what it left", async () => {
+		const host = setup({
+			file: OLD_FILE,
+			busy: true,
+			lateName: "Named",
+			settlesWith: [user("u3", "s2", "Third prompt"), assistant("s3", "u3", "Cut short", "aborted")],
+		});
+		await host.run("--purge");
+
+		expect(host.calls.slice(0, 5)).toEqual(["select", "abort", "waitForIdle", "newSession", "keepName"]);
+		expect(host.questions[0]?.title).not.toContain("named");
+		expect(host.keepName).toHaveBeenCalledWith(host.newSm, "Named");
+		expect(host.notices2).toEqual([
+			{ message: "Session purged: 6 messages deleted for good, name kept: Named. The earlier session file is in the trash", type: "info" },
+		]);
+	});
+
+	it("writes no name for a session without one, and says the earlier file is gone for good", async () => {
+		const host = setup({ file: OLD_FILE, discard: "deleted" });
+		await host.run("--purge");
+		expect(host.keepName).not.toHaveBeenCalled();
+		expect(host.notices2).toEqual([{ message: `${PURGED}. The earlier session file was deleted permanently`, type: "info" }]);
+	});
+
+	it("keeps the name in memory for a session without a file", async () => {
+		const host = setup({ named: "Named", newFile: null });
+		await host.run("--purge");
+		expect(host.keepName).toHaveBeenCalledWith(host.newSm, "Named");
+		expect(host.discard).not.toHaveBeenCalled();
+		expect(host.notices2).toEqual([{ message: named(PURGED), type: "info" }]);
+	});
+
+	it("keeps the earlier file when the new session could not be written, and keeps the name for this run", async () => {
+		const host = setup({ file: OLD_FILE, named: "Named", keepName: "throws" });
+		await expect(host.run("--purge")).resolves.toBeUndefined();
+		expect(host.newSm.appendSessionInfo).toHaveBeenCalledWith("Named");
+		expect(host.discard).not.toHaveBeenCalled();
+		expect(host.notices2).toEqual([
+			{
+				message: `Session purged for this run only: the new session file could not be written (EACCES: permission denied, open '${NEW_FILE}'). The earlier session file was kept: ${OLD_FILE}`,
+				type: "warning",
+			},
+		]);
+	});
+
+	it("says where the earlier file is when it could not be deleted", async () => {
+		const host = setup({ file: OLD_FILE, named: "Named", discard: "kept" });
+		await host.run("--purge");
+		expect(host.notices2).toEqual([
+			{
+				message: `${named(PURGED)}. The earlier session file could not be deleted (EBUSY: resource busy or locked): ${OLD_FILE}`,
+				type: "warning",
+			},
+		]);
+	});
+
+	it("writes nothing when another extension refuses the new session", async () => {
+		const host = setup({ file: OLD_FILE, named: "Named", newSession: "cancelled" });
+		await host.run("--purge");
+		expect(host.calls).toEqual(["select", "waitForIdle", "newSession", "notify:warning"]);
+		expect(host.keepName).not.toHaveBeenCalled();
+		expect(host.discard).not.toHaveBeenCalled();
+		// This session is unchanged, so its ctx is still the one to talk to.
+		expect(host.notices).toEqual([{ message: "Purge cancelled: an extension refused the new session", type: "warning" }]);
 	});
 });

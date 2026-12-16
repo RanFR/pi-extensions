@@ -22,7 +22,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type AgentSession,
-	createAgentSession,
+	type AgentSessionServices,
+	type AgentSessionRuntime,
+	type CreateAgentSessionRuntimeFactory,
+	createAgentSessionFromServices,
+	createAgentSessionRuntime,
 	DefaultResourceLoader,
 	type ExtensionCommandContextActions,
 	type FileEntry,
@@ -31,7 +35,7 @@ import {
 	type SessionEntry,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 // fileURLToPath, and not the pathname of a file URL: that is percent-encoded and starts with
 // `/C:/` on Windows.
@@ -50,6 +54,8 @@ const LEVEL: ThinkingLevel = "high";
 type Request = { model?: string; messages: Array<{ role: string; content: unknown }>; tools?: unknown[] };
 
 interface Target {
+	/** The runtime that owns the session, as interactive mode's runtimeHost does: /clear --purge replaces the session through it. */
+	runtime: AgentSessionRuntime;
 	session: AgentSession;
 	sessionManager: SessionManager;
 	/** What the editor holds, for a session bound the way the TUI binds it. */
@@ -97,9 +103,19 @@ describe("pi host integration", () => {
 	let server: http.Server;
 	let modelRuntime: ModelRuntime;
 	let requests: Request[];
+	/** The PATH this process started with, put back when the tests are over. */
+	let originalPath: string | undefined;
 	/** While set, the model answers nothing until `release()`; /clear then meets a response in progress. */
 	let holding: { release: () => void; held: http.ServerResponse[]; aborted: number } | undefined;
 	const uiCalls: Array<{ message: string; type?: string }> = [];
+	/** The confirmation dialogs the extension asked for. */
+	const confirmations: Array<{ title: string; options: string[] }> = [];
+	/** Which answer the user picks. 0 is the one the real dialog starts on, so Enter alone gives "No". */
+	let pick = 0;
+	/** Move down to "Yes, purge it", as a user who means it does. */
+	const agreeToPurge = () => {
+		pick = 1;
+	};
 	const extensionErrors: string[] = [];
 	const noop = () => {};
 	/** Minimal stand-in for pi's theme: identity styling, any method callable. */
@@ -110,14 +126,23 @@ describe("pi host integration", () => {
 	const opened: Target[] = [];
 
 	/**
-	 * A session bound to this extension the way interactive mode binds it. Without `file`, the
-	 * session starts here with `fake-1` and the given thinking level (LEVEL by default); with it, the
-	 * file is continued the way `pi -c` does, without a model or a level of its own.
+	 * A session bound to this extension the way interactive mode binds it, on a runtime of its own.
+	 * Without `file`, the session starts here with `fake-1` and the given thinking level (LEVEL by
+	 * default); with it, the file is continued the way `pi -c` does, without a model or a level of
+	 * its own. `with` loads more extensions beside this one.
 	 */
 	async function open(
-		options: { file?: string; entries?: FileEntry[]; mode?: "tui" | "rpc"; level?: ThinkingLevel; settings?: Record<string, unknown> } = {},
+		options: {
+			file?: string;
+			entries?: FileEntry[];
+			inMemory?: boolean;
+			mode?: "tui" | "rpc" | "print";
+			level?: ThinkingLevel;
+			settings?: Record<string, unknown>;
+			with?: string[];
+		} = {},
 	): Promise<Target> {
-		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ extensions: [ENTRY], ...options.settings }));
+		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ extensions: [ENTRY, ...(options.with ?? [])], ...options.settings }));
 		const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: false });
 		const loader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, noSkills: true, noPromptTemplates: true, noThemes: true });
 		await loader.reload();
@@ -127,58 +152,84 @@ describe("pi host integration", () => {
 
 		const sessionManager = options.file
 			? SessionManager.open(options.file)
-			: options.entries
+			: options.entries || options.inMemory
 				? SessionManager.inMemory(cwd, undefined, options.entries)
 				: SessionManager.create(cwd, sessionDir);
-		const fresh = options.file ? {} : { model: modelRuntime.getModel(PROVIDER, "fake-1"), thinkingLevel: options.level ?? LEVEL };
-		const { session } = await createAgentSession({
-			cwd,
-			agentDir,
-			modelRuntime,
-			...fresh,
-			sessionManager,
-			settingsManager,
-			resourceLoader: loader,
-			tools: [],
+		const services: AgentSessionServices = { cwd, agentDir, modelRuntime, settingsManager, resourceLoader: loader, diagnostics: [] };
+		// The way main.ts builds it: the factory makes a session for whichever session manager the runtime hands it,
+		// the first one and every one that /new or /resume replaces it with.
+		const factory: CreateAgentSessionRuntimeFactory = async ({ cwd: sessionCwd, agentDir: dir, sessionManager: manager, sessionStartEvent }) => ({
+			...(await createAgentSessionFromServices({
+				services: { ...services, cwd: sessionCwd, agentDir: dir },
+				sessionManager: manager,
+				// A continued file brings its own model and level; a session that starts here gets fake-1 and LEVEL.
+				...(options.file ? {} : { model: modelRuntime.getModel(PROVIDER, "fake-1"), thinkingLevel: options.level ?? LEVEL }),
+				tools: [],
+				...(sessionStartEvent ? { sessionStartEvent } : {}),
+			})),
+			services,
+			diagnostics: [],
 		});
-		session.extensionRunner.onError((error) => extensionErrors.push(error.error));
+		const runtime = await createAgentSessionRuntime(factory, { cwd, agentDir, sessionManager });
 
-		const target: Target = { session, sessionManager, editor: "", editorWrites: [] };
+		const target: Target = { runtime, session: runtime.session, sessionManager, editor: "", editorWrites: [] };
 		opened.push(target);
-		const ui = {
-			notify: (message: string, type?: string) => uiCalls.push({ message, type }),
-			setStatus: noop,
-			setWidget: noop,
-			custom: async () => undefined,
-			theme,
-			getEditorText: () => target.editor,
-			setEditorText: (text: string) => {
-				target.editor = text;
-				target.editorWrites.push(text);
-			},
-		};
+		const mode = options.mode ?? "tui";
 		const notPartOfClear = (what: string) => {
 			throw new Error(`/clear does not ${what}`);
 		};
-		const commandContextActions: ExtensionCommandContextActions = {
-			waitForIdle: () => session.waitForIdle(),
-			newSession: async () => notPartOfClear("replace the session"),
-			fork: async () => notPartOfClear("fork"),
-			// As interactive-mode.ts binds it: the tree moves, and a user message at the root goes back into an empty editor.
-			navigateTree: async (targetId, navigateOptions) => {
-				const result = await session.navigateTree(targetId, {
-					summarize: navigateOptions?.summarize,
-					customInstructions: navigateOptions?.customInstructions,
-					replaceInstructions: navigateOptions?.replaceInstructions,
-					label: navigateOptions?.label,
-				});
-				if (result.editorText && !target.editor.trim()) target.editor = result.editorText;
-				return { cancelled: result.cancelled };
-			},
-			switchSession: async () => notPartOfClear("switch sessions"),
-			reload: async () => notPartOfClear("reload"),
+		// As interactive-mode.ts binds it: the session's extensions, bound again whenever the runtime replaces the session.
+		const bind = async () => {
+			const session = runtime.session;
+			session.extensionRunner.onError((error) => extensionErrors.push(error.error));
+			const ui = {
+				notify: (message: string, type?: string) => uiCalls.push({ message, type }),
+				setStatus: noop,
+				setWidget: noop,
+				custom: async () => undefined,
+				select: async (title: string, options: string[]) => {
+					confirmations.push({ title, options });
+					return options[pick];
+				},
+				theme,
+				getEditorText: () => target.editor,
+				setEditorText: (text: string) => {
+					target.editor = text;
+					target.editorWrites.push(text);
+				},
+			};
+			const commandContextActions: ExtensionCommandContextActions = {
+				waitForIdle: () => session.waitForIdle(),
+				newSession: async (newSessionOptions) => runtime.newSession(newSessionOptions),
+				fork: async () => notPartOfClear("fork"),
+				// As interactive-mode.ts binds it: the tree moves, and a user message at the root goes back into an empty editor.
+				navigateTree: async (targetId, navigateOptions) => {
+					const result = await session.navigateTree(targetId, {
+						summarize: navigateOptions?.summarize,
+						customInstructions: navigateOptions?.customInstructions,
+						replaceInstructions: navigateOptions?.replaceInstructions,
+						label: navigateOptions?.label,
+					});
+					if (result.editorText && !target.editor.trim()) target.editor = result.editorText;
+					return { cancelled: result.cancelled };
+				},
+				switchSession: async () => notPartOfClear("switch sessions"),
+				reload: async () => notPartOfClear("reload"),
+			};
+			// print mode binds no UI at all, which is what makes ctx.hasUI false there.
+			if (mode === "print") {
+				await session.bindExtensions({ mode, commandContextActions });
+				return;
+			}
+			await session.bindExtensions({ uiContext: ui as never, mode, commandContextActions });
 		};
-		await session.bindExtensions({ uiContext: ui as never, mode: options.mode ?? "tui", commandContextActions });
+		// The runtime calls this once the replacement session exists and before withSession() runs.
+		runtime.setRebindSession(async () => {
+			target.session = runtime.session;
+			target.sessionManager = runtime.session.sessionManager;
+			await bind();
+		});
+		await bind();
 		return target;
 	}
 
@@ -200,6 +251,11 @@ describe("pi host integration", () => {
 		await target.session.prompt("Second prompt", { source: "interactive" });
 	};
 
+	beforeEach(() => {
+		pick = 0;
+		confirmations.length = 0;
+	});
+
 	beforeAll(async () => {
 		root = mkdtempSync(join(tmpdir(), "session-clear-it-"));
 		cwd = join(root, "project");
@@ -208,6 +264,12 @@ describe("pi host integration", () => {
 		for (const dir of [cwd, agentDir, sessionDir]) mkdirSync(dir);
 		// Neither this test nor the extension may touch the real ~/.pi/agent.
 		process.env.PI_CODING_AGENT_DIR = agentDir;
+		// Nor the trash of whoever runs it: with no trash command to find, the extension deletes the earlier
+		// session file outright, and the outcome is the same on every machine.
+		originalPath = process.env.PATH;
+		const emptyBin = join(root, "empty-bin");
+		mkdirSync(emptyBin);
+		process.env.PATH = emptyBin;
 		requests = [];
 
 		const chunk = (delta: unknown, finish: string | null) => ({
@@ -287,6 +349,7 @@ describe("pi host integration", () => {
 		}
 		server?.close();
 		server?.closeAllConnections?.();
+		if (originalPath !== undefined) process.env.PATH = originalPath;
 		if (root) rmSync(root, { recursive: true, force: true });
 	});
 
@@ -595,8 +658,200 @@ describe("pi host integration", () => {
 		const before = target.sessionManager.getEntries();
 		uiCalls.length = 0;
 		await command(target, "everything");
-		expect(uiCalls).toEqual([{ message: "Usage: /clear", type: "error" }]);
+		expect(uiCalls).toEqual([{ message: "Usage: /clear [--purge]", type: "error" }]);
 		expect(target.sessionManager.getEntries()).toEqual(before);
 		expect(existsSync(target.sessionManager.getSessionFile()!), "the session file is still there").toBe(true);
+	}, 20_000);
+
+	/** The lines of a session file, parsed. */
+	const linesOf = (file: string) =>
+		readFileSync(file, "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line) as Record<string, unknown>);
+
+	it("/clear --purge asks first, and a refusal leaves the session and its file as they are", async () => {
+		const target = await open();
+		await talk(target);
+		target.session.setSessionName("Not purged");
+		const file = target.sessionManager.getSessionFile()!;
+		const before = readFileSync(file, "utf8");
+		const session = target.session;
+		uiCalls.length = 0;
+		// Nobody moves: Enter alone lands on the answer the dialog starts on.
+		await command(target, "--purge");
+
+		expect(confirmations).toEqual([
+			{
+				title: 'Purge this session?\n4 messages and every branch of this session are deleted for good, and an empty session starts, named "Not purged". pi cannot undo this.',
+				options: ["No", "Yes, purge it"],
+			},
+		]);
+		// Which is No.
+		expect(uiCalls).toEqual([{ message: "Purge cancelled", type: "info" }]);
+		expect(target.session).toBe(session);
+		expect(readFileSync(file, "utf8")).toBe(before);
+		expect(extensionErrors).toEqual([]);
+	}, 20_000);
+
+	it("/clear --purge purges nothing where nothing can ask", async () => {
+		// print mode binds no UI, so there is nobody to ask: nothing may happen, and nothing is reported either.
+		const target = await open({ mode: "print" });
+		await talk(target);
+		const session = target.session;
+		const file = target.sessionManager.getSessionFile()!;
+		const before = readFileSync(file, "utf8");
+		await command(target, "--purge");
+
+		expect(target.session).toBe(session);
+		expect(readFileSync(file, "utf8")).toBe(before);
+		expect(conversation(target.sessionManager.getEntries())).toHaveLength(4);
+	}, 20_000);
+
+	it("/clear --purge deletes a named session for good, and starts an empty one with the name on disk at once", async () => {
+		const target = await open();
+		await talk(target);
+		target.session.setSessionName("Kept through the purge");
+		const oldFile = target.sessionManager.getSessionFile()!;
+		const oldId = target.sessionManager.getSessionId();
+		const oldSession = target.session;
+		uiCalls.length = 0;
+
+		agreeToPurge();
+		await command(target, "--purge");
+
+		// Gone for good: the earlier file, with every branch it held.
+		expect(existsSync(oldFile), "the earlier file is deleted").toBe(false);
+		// A new session, on a file that is there before any message: the header, and the name.
+		expect(target.session).not.toBe(oldSession);
+		const { session, sessionManager } = target;
+		const file = sessionManager.getSessionFile()!;
+		expect(file).not.toBe(oldFile);
+		expect(existsSync(file), "the name is on disk before the first message").toBe(true);
+		const lines = linesOf(file);
+		expect(lines.map((line) => line.type)).toEqual(["session", "session_info"]);
+		expect(lines[0]).toMatchObject({ id: sessionManager.getSessionId() });
+		expect(sessionManager.getSessionId()).not.toBe(oldId);
+		expect(lines[1]).toMatchObject({ parentId: null, name: "Kept through the purge" });
+		expect(session.sessionName).toBe("Kept through the purge");
+		expect(sessionManager.buildSessionProjection().messages).toEqual([]);
+		// pi appends to the file its manager was pointed at, instead of tripping over one it did not know about.
+		await session.prompt("After the purge", { source: "interactive" });
+		expect(linesOf(file).length).toBeGreaterThan(2);
+		expect(userTexts(session.sessionManager.buildSessionProjection().messages)).toEqual(["After the purge"]);
+		expect(uiCalls).toContainEqual({
+			message:
+				"Session purged: 4 messages deleted for good, name kept: Kept through the purge. The earlier session file was deleted permanently",
+			type: "info",
+		});
+		expect(extensionErrors).toEqual([]);
+	}, 20_000);
+
+	it("/clear --purge writes no file for a session without a name until it has a message, as after /new", async () => {
+		const target = await open();
+		await talk(target);
+		const oldFile = target.sessionManager.getSessionFile()!;
+		uiCalls.length = 0;
+		agreeToPurge();
+		await command(target, "--purge");
+
+		expect(existsSync(oldFile)).toBe(false);
+		const file = target.sessionManager.getSessionFile()!;
+		expect(file, "pi has picked a path for the new session").toBeDefined();
+		expect(existsSync(file), "nothing to keep, so nothing is written yet").toBe(false);
+		expect(target.session.sessionName).toBeUndefined();
+		expect(uiCalls).toEqual([
+			{ message: "Session purged: 4 messages deleted for good. The earlier session file was deleted permanently", type: "info" },
+		]);
+		await target.session.prompt("After the purge", { source: "interactive" });
+		expect(existsSync(file), "written with the first message").toBe(true);
+	}, 20_000);
+
+	it("/clear --purge deletes what an earlier /clear had left on a branch", async () => {
+		const target = await open();
+		await talk(target);
+		await command(target);
+		const oldFile = target.sessionManager.getSessionFile()!;
+		expect(conversation(target.sessionManager.getEntries()), "still in the file after /clear").toHaveLength(4);
+		target.session.setSessionName("Purged to the root");
+		agreeToPurge();
+		await command(target, "--purge");
+
+		expect(existsSync(oldFile)).toBe(false);
+		expect(conversation(target.sessionManager.getEntries())).toHaveLength(0);
+		expect(target.sessionManager.getTree()).toHaveLength(1);
+		expect(target.sessionManager.getSessionName()).toBe("Purged to the root");
+		expect(extensionErrors).toEqual([]);
+	}, 20_000);
+
+	it("/clear --purge keeps the name through a reopen", async () => {
+		const target = await open();
+		await talk(target);
+		target.session.setSessionName("Survives");
+		agreeToPurge();
+		await command(target, "--purge");
+		await target.session.prompt("After the purge", { source: "interactive" });
+		const file = target.sessionManager.getSessionFile()!;
+		await close(target);
+		opened.pop();
+
+		const again = await open({ file });
+		expect(again.sessionManager.getSessionName()).toBe("Survives");
+		expect(userTexts(again.session.sessionManager.buildSessionProjection().messages)).toEqual(["After the purge"]);
+	}, 20_000);
+
+	it("/clear --purge leaves a file that pi alone reopens, empty and named, when nothing follows the purge", async () => {
+		const target = await open();
+		await talk(target);
+		target.session.setSessionName("Nothing after the purge");
+		agreeToPurge();
+		await command(target, "--purge");
+		const file = target.sessionManager.getSessionFile()!;
+		expect(linesOf(file)).toHaveLength(2);
+		await close(target);
+		opened.pop();
+
+		// The way `pi -c` and /resume open it: from the file, with nothing else known.
+		const again = await open({ file });
+		expect(again.sessionManager.getSessionName()).toBe("Nothing after the purge");
+		expect(again.session.sessionName).toBe("Nothing after the purge");
+		expect(again.session.sessionManager.buildSessionProjection().messages).toEqual([]);
+		// And it is still where the name and the next message go.
+		expect(again.sessionManager.getSessionFile()).toBe(file);
+		await again.session.prompt("After all that", { source: "interactive" });
+		expect(linesOf(file).length).toBeGreaterThan(2);
+	}, 20_000);
+
+	it("/clear --purge leaves the session alone when another extension refuses the new one", async () => {
+		const veto = join(root, "veto.ts");
+		writeFileSync(veto, 'export default function (pi) {\n\tpi.on("session_before_switch", () => ({ cancel: true }));\n}\n');
+		const target = await open({ with: [veto] });
+		await talk(target);
+		target.session.setSessionName("Stays");
+		const file = target.sessionManager.getSessionFile()!;
+		const before = readFileSync(file, "utf8");
+		const session = target.session;
+		uiCalls.length = 0;
+		agreeToPurge();
+		await command(target, "--purge");
+
+		expect(uiCalls).toEqual([{ message: "Purge cancelled: an extension refused the new session", type: "warning" }]);
+		expect(target.session).toBe(session);
+		expect(readFileSync(file, "utf8")).toBe(before);
+		expect(extensionErrors).toEqual([]);
+	}, 20_000);
+
+	it("/clear --purge keeps the name in memory for a session without a file", async () => {
+		const target = await open({ inMemory: true });
+		await talk(target);
+		target.session.setSessionName("In memory");
+		uiCalls.length = 0;
+		agreeToPurge();
+		await command(target, "--purge");
+
+		expect(uiCalls).toEqual([{ message: "Session purged: 4 messages deleted for good, name kept: In memory", type: "info" }]);
+		expect(target.session.sessionName).toBe("In memory");
+		expect(target.sessionManager.getSessionFile()).toBeUndefined();
+		expect(target.sessionManager.buildSessionProjection().messages).toEqual([]);
 	}, 20_000);
 });

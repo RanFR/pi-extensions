@@ -4,20 +4,20 @@
 
 ## 扩展一览
 
-| 目录                                               | 注册                                                           | 功能                                                                                                                     | 运行时依赖         |
-| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| [ask-user-question](extensions/ask-user-question/) | 工具 `ask_user_question`                                       | TUI 弹窗向用户提一个问题（自由输入 / 单选 / 多选），暂停 agent 直到回答；结构化输出供 codemode 读取                      | 无                 |
-| [shell-timeout](extensions/shell-timeout/)         | 钩子                                                           | 给内置 bash / powershell 工具的 `timeout` 设默认 300 s、上限 600 s                                                       | 无                 |
-| [todo](extensions/todo/)                           | 工具 `todo`、命令 `/todos`                                     | 任务列表（list / add / set / toggle / clear），状态存于 session entries，分支 / 重载后自动重建                           | 无                 |
-| [codex-tools](extensions/codex-tools/)             | 命令 `/init` `/diff` `/review` `/recap`                        | 从 codex CLI 移植：生成 AGENTS.md、工作区 diff 查看器、P0–P3 结构化审查、会话速览。Apache-2.0                            | 无                 |
-| [commit](extensions/commit/)                       | 命令 `/commit`                                                 | 一次低推理模型调用生成 Conventional Commits 消息并提交；`/commit check` 先审阅                                           | 无                 |
-| [batch-runner](extensions/batch-runner/)           | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                                          | 无                 |
-| [schedule-prompt](extensions/schedule-prompt/)     | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行                                  | `croner`、`nanoid` |
-| [prompt-loop](extensions/prompt-loop/)             | 命令 `/loop`                                                   | 按固定间隔检测会话是否空闲，空闲时重复发送给定提示词（次数 / 时长上限、温和收尾、`--new` 开新会话）                      | 无                 |
-| [plan-mode](extensions/plan-mode/)                 | 命令 `/plan` `/steps`、快捷键 `Ctrl+Alt+P`                     | 只读探索与计划执行模式：禁用写入工具与 bash 白名单、提取计划步骤、`[DONE:n]` 进度追踪与 widget                           | 无                 |
-| [handoff](extensions/handoff/)                     | 命令 `/handoff`                                                | 从当前会话分支提炼上下文与下一步目标，生成自包含提示词并切换到关联父会话的新会话                                         | 无                 |
-| [session-name](extensions/session-name/)           | 钩子、命令 `/session-name`                                     | 新会话首条提示词后，在后台用一次模型调用总结内容并命名（短提示词原样作名）；`/session-name` 按已有对话重新命名或临时开关 | 无                 |
-| [session-clear](extensions/session-clear/)         | 命令 `/clear`                                                  | 清空当前会话的对话与上下文，保留会话文件、ID 与名称；旧对话留在会话树里，`/tree` 可找回                                  | 无                 |
+| 目录                                               | 注册                                                           | 功能                                                                                                                                 | 运行时依赖         |
+| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| [ask-user-question](extensions/ask-user-question/) | 工具 `ask_user_question`                                       | TUI 弹窗向用户提一个问题（自由输入 / 单选 / 多选），暂停 agent 直到回答；结构化输出供 codemode 读取                                  | 无                 |
+| [shell-timeout](extensions/shell-timeout/)         | 钩子                                                           | 给内置 bash / powershell 工具的 `timeout` 设默认 300 s、上限 600 s                                                                   | 无                 |
+| [todo](extensions/todo/)                           | 工具 `todo`、命令 `/todos`                                     | 任务列表（list / add / set / toggle / clear），状态存于 session entries，分支 / 重载后自动重建                                       | 无                 |
+| [codex-tools](extensions/codex-tools/)             | 命令 `/init` `/diff` `/review` `/recap`                        | 从 codex CLI 移植：生成 AGENTS.md、工作区 diff 查看器、P0–P3 结构化审查、会话速览。Apache-2.0                                        | 无                 |
+| [commit](extensions/commit/)                       | 命令 `/commit`                                                 | 一次低推理模型调用生成 Conventional Commits 消息并提交；`/commit check` 先审阅                                                       | 无                 |
+| [batch-runner](extensions/batch-runner/)           | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                                                      | 无                 |
+| [schedule-prompt](extensions/schedule-prompt/)     | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行                                              | `croner`、`nanoid` |
+| [prompt-loop](extensions/prompt-loop/)             | 命令 `/loop`                                                   | 按固定间隔检测会话是否空闲，空闲时重复发送给定提示词（次数 / 时长上限、温和收尾、`--new` 开新会话）                                  | 无                 |
+| [plan-mode](extensions/plan-mode/)                 | 命令 `/plan` `/steps`、快捷键 `Ctrl+Alt+P`                     | 只读探索与计划执行模式：禁用写入工具与 bash 白名单、提取计划步骤、`[DONE:n]` 进度追踪与 widget                                       | 无                 |
+| [handoff](extensions/handoff/)                     | 命令 `/handoff`                                                | 从当前会话分支提炼上下文与下一步目标，生成自包含提示词并切换到关联父会话的新会话                                                     | 无                 |
+| [session-name](extensions/session-name/)           | 钩子、命令 `/session-name`                                     | 新会话首条提示词后，在后台用一次模型调用总结内容并命名（短提示词原样作名）；`/session-name` 按已有对话重新命名或临时开关             | 无                 |
+| [session-clear](extensions/session-clear/)         | 命令 `/clear`（`--purge`）                                     | 清空当前会话的对话与上下文，保留会话文件、ID 与名称，旧对话留在会话树里可用 `/tree` 找回；`--purge` 彻底删除并新开一个继承名称的会话 | 无                 |
 
 每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。
 
