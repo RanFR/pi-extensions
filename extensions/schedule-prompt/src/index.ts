@@ -10,6 +10,7 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type OverlayHandle, Text } from "@earendil-works/pi-tui";
+import { command } from "@pi-extensions/command-kit";
 import { CronScheduler } from "./scheduler.ts";
 import { loadSettings, type ScheduleSettings, saveSettings } from "./settings.ts";
 import { CronStorage } from "./storage.ts";
@@ -148,9 +149,9 @@ export default function (pi: ExtensionAPI) {
 
 	// --- Register /schedule-prompt command ---
 
-	pi.registerCommand("schedule-prompt", {
-		description: "Manage scheduled prompts interactively",
-		handler: async (_args, ctx) => {
+	command(pi, "schedule-prompt", {
+		summary: "Manage scheduled prompts interactively",
+		run: async (_args, ctx) => {
 			if (!schedulingActive) {
 				ctx.ui.notify("schedule-prompt is not available inside a scheduled subagent session.", "warning");
 				return;

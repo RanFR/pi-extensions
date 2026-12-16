@@ -43,7 +43,7 @@ Just ask the agent:
                                                    → schedule="0 0 9 * * *", model="haiku"
 ```
 
-Or use `/schedule-prompt`: **Jobs** (add, toggle, rescope, remove, clean up) and **Settings** (widget visibility, default scope).
+Or use `/schedule-prompt`: **Jobs** (add, toggle, rescope, remove, clean up) and **Settings** (widget visibility, default scope). The command takes no arguments; `/schedule-prompt help` shows what it does. Its arguments, help and completion follow the repository's command contract (see the root README).
 
 ### Tool parameters (`schedule_prompt`)
 
