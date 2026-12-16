@@ -17,6 +17,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, TextContent } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key } from "@earendil-works/pi-tui";
+import { command } from "@pi-extensions/command-kit";
 import { isSafeCommand } from "./safe-command.ts";
 import { allStepsComplete, extractTodoItems, markCompletedSteps, type TodoItem } from "./utils.ts";
 
@@ -158,14 +159,14 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		persistState();
 	}
 
-	pi.registerCommand("plan", {
-		description: "Toggle plan mode (read-only exploration)",
-		handler: async (_args, ctx) => togglePlanMode(ctx),
+	command(pi, "plan", {
+		summary: "Toggle plan mode (read-only exploration)",
+		run: (_args, ctx) => togglePlanMode(ctx),
 	});
 
-	pi.registerCommand("steps", {
-		description: "Show current plan steps and progress",
-		handler: async (_args, ctx) => {
+	command(pi, "steps", {
+		summary: "Show current plan steps and progress",
+		run: (_args, ctx) => {
 			if (todoItems.length === 0) {
 				ctx.ui.notify("No plan steps. Create a plan first with /plan", "info");
 				return;
