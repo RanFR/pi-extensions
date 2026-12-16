@@ -24,7 +24,7 @@
 import { DEFAULT_MAX_AGENT_RETRY_DELAY_MS, retryAssistantCall, uuidv7, type RetryPolicy, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionCommandContext, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
-import type { AutocompleteItem } from "@earendil-works/pi-tui";
+import { command, sub } from "@pi-extensions/command-kit";
 import {
 	commit,
 	isSecretPath,
@@ -57,16 +57,6 @@ class CancelledError extends Error {}
 function notify(ctx: ExtensionCommandContext, message: string, type: "info" | "warning" | "error"): void {
 	if (ctx.hasUI) ctx.ui.notify(message, type);
 	else console.error(message);
-}
-
-/** `/commit check ...` reviews the message first; any other arguments are instructions for the model. */
-function parseArgs(args: string): { review: boolean; instructions: string } {
-	const trimmed = args.trim();
-	const review = trimmed === "check" || trimmed.startsWith("check ");
-	return {
-		review,
-		instructions: review ? trimmed.slice("check".length).trim() : trimmed,
-	};
 }
 
 /** Names the files that were left out because they look like secrets; empty when there are none. */
@@ -264,10 +254,13 @@ async function reviewMessage(
 }
 
 /** The whole command: stage, generate, optionally review, commit, report. */
-async function runCommit(exec: ExecFn, args: string, ctx: ExtensionCommandContext, turn: Turn): Promise<void> {
-	const { review, instructions } = parseArgs(args);
-	if (review && !ctx.hasUI) throw new Error("/commit check needs an interactive session");
-
+/** The whole command: stage, generate, review when asked to, commit, report. `review` is what `/commit check` asks for; the rest of the line is for the model. */
+async function runCommit(
+	exec: ExecFn,
+	{ review, instructions }: { review: boolean; instructions: string },
+	ctx: ExtensionCommandContext,
+	turn: Turn,
+): Promise<void> {
 	const root = await repoRoot(exec, ctx.cwd);
 	if (!root) throw new Error("not inside a git repository");
 
@@ -327,28 +320,32 @@ async function runCommit(exec: ExecFn, args: string, ctx: ExtensionCommandContex
 }
 
 export default function (pi: ExtensionAPI) {
-	pi.registerCommand("commit", {
-		description: "Generate a Conventional Commits message and commit (check: review it first)",
-		getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
-			if (!"check".startsWith(prefix)) return null;
-			return [
-				{
-					value: "check",
-					label: "check",
-					description: "Review and revise the message before committing",
-				},
-			];
-		},
-		handler: async (args, ctx) => {
-			try {
-				await runCommit(pi.exec, args, ctx, conversationTurn(pi.getSettings()));
-			} catch (error) {
-				if (error instanceof CancelledError) {
-					notify(ctx, `Commit ${error.message}`, "info");
-					return;
-				}
-				notify(ctx, `/commit failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+	/** The command with what the user cancelled and what went wrong reported; git itself does not report here. */
+	const run = async (review: boolean, instructions: string | undefined, ctx: ExtensionCommandContext): Promise<void> => {
+		try {
+			await runCommit(pi.exec, { review, instructions: instructions ?? "" }, ctx, conversationTurn(pi.getSettings()));
+		} catch (error) {
+			if (error instanceof CancelledError) {
+				notify(ctx, `Commit ${error.message}`, "info");
+				return;
 			}
+			notify(ctx, `/commit failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+		}
+	};
+	const instructions = { name: "instructions", description: "What the message should say, or leave out", optional: true } as const;
+
+	command(pi, "commit", {
+		summary: "Generate a Conventional Commits message and commit",
+		rest: instructions,
+		subs: {
+			// The review is a dialog: it needs something to show it, in the terminal or over RPC.
+			check: sub({
+				summary: "Review and revise the message before committing",
+				needsUI: "any",
+				rest: instructions,
+				run: ({ rest }, ctx) => run(true, rest, ctx),
+			}),
 		},
+		run: ({ rest }, ctx) => run(false, rest, ctx),
 	});
 }

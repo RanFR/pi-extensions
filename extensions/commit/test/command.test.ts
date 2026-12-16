@@ -397,7 +397,7 @@ describe("/commit check: reviewing the message first", () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { world, ctx } = await setup({ mode: "print", git: [] });
 		await world.command.handler("check", ctx);
-		expect(error).toHaveBeenCalledWith("/commit failed: /commit check needs an interactive session");
+		expect(error).toHaveBeenCalledWith("/commit check requires interactive mode");
 		expect(world.git.calls).toHaveLength(0);
 	});
 
