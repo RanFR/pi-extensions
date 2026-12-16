@@ -16,6 +16,7 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { command } from "@pi-extensions/command-kit";
 import { Type } from "typebox";
 
 /** A single todo item. */
@@ -449,15 +450,11 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
-	// Register the /todos command for users
-	pi.registerCommand("todos", {
-		description: "Show all todos on the current branch",
-		handler: async (_args, ctx) => {
-			if (ctx.mode !== "tui") {
-				ctx.ui.notify("/todos requires interactive mode", "error");
-				return;
-			}
-
+	// The /todos command for users: the list opens over the terminal UI only
+	command(pi, "todos", {
+		summary: "Show all todos on the current branch",
+		needsUI: "tui",
+		run: async (_args, ctx) => {
 			await ctx.ui.custom<void>((_tui, theme, _kb, done) => {
 				return new TodoListComponent(todos, theme, () => done());
 			});
