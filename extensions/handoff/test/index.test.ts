@@ -87,6 +87,8 @@ function setupGeneration(options: { complete: () => Promise<unknown>; contextWin
 	const prompts: string[] = [];
 	const ctx = {
 		mode: "tui",
+		// What pi sets outside print and JSON mode; without it a command reports on stderr.
+		hasUI: true,
 		model: { id: "mock", provider: "mock", contextWindow: options.contextWindow },
 		sessionManager: {
 			...session([userEntry("m1", null, `${"The ".repeat(50_000)}first message`), userEntry("m2", "m1", "the latest decision")]),
@@ -192,10 +194,10 @@ describe("handoff command validation", () => {
 	it("rejects non-tui mode", async () => {
 		const handler = setupCommand();
 		const notify = vi.fn();
-		const ctx = { mode: "rpc", ui: { notify } } as unknown as ExtensionCommandContext;
+		const ctx = { mode: "rpc", hasUI: true, ui: { notify } } as unknown as ExtensionCommandContext;
 
 		await handler("next task", ctx);
-		expect(notify).toHaveBeenCalledWith("handoff requires interactive mode", "error");
+		expect(notify).toHaveBeenCalledWith("/handoff requires interactive mode", "error");
 	});
 
 	it("requires a goal argument", async () => {
@@ -203,12 +205,14 @@ describe("handoff command validation", () => {
 		const notify = vi.fn();
 		const ctx = {
 			mode: "tui",
+			// What pi sets outside print and JSON mode; without it a command reports on stderr.
+			hasUI: true,
 			model: { id: "mock" },
 			ui: { notify },
 		} as unknown as ExtensionCommandContext;
 
 		await handler("   ", ctx);
-		expect(notify).toHaveBeenCalledWith("Usage: /handoff <goal for new thread>", "error");
+		expect(notify).toHaveBeenCalledWith("Missing <goal>.\nUsage:\n  /handoff <goal>", "error");
 	});
 
 	it("notifies when there is no conversation to hand off", async () => {
@@ -216,6 +220,8 @@ describe("handoff command validation", () => {
 		const notify = vi.fn();
 		const ctx = {
 			mode: "tui",
+			// What pi sets outside print and JSON mode; without it a command reports on stderr.
+			hasUI: true,
 			model: { id: "mock" },
 			ui: { notify },
 			sessionManager: session([]),

@@ -16,6 +16,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { type Message, uuidv7 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { BorderedLoader, buildSessionContext, convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
+import { command } from "@pi-extensions/command-kit";
 
 /**
  * The transcript may take this share of the model's context window: four characters to a
@@ -71,26 +72,18 @@ export function getHandoffMessages(sessionManager: { getEntries(): SessionEntry[
 }
 
 export default function (pi: ExtensionAPI) {
-	pi.registerCommand("handoff", {
-		description: "Transfer context to a new focused session",
-		handler: async (args, ctx) => {
-			if (ctx.mode !== "tui") {
-				ctx.ui.notify("handoff requires interactive mode", "error");
-				return;
-			}
-
+	command(pi, "handoff", {
+		summary: "Transfer context to a new focused session",
+		needsUI: "tui",
+		rest: { name: "goal", description: "What the new session is for" },
+		run: async ({ rest }, ctx) => {
 			const model = ctx.model;
 			if (!model) {
 				ctx.ui.notify("No model selected", "error");
 				return;
 			}
 
-			const goal = args.trim();
-			if (!goal) {
-				ctx.ui.notify("Usage: /handoff <goal for new thread>", "error");
-				return;
-			}
-
+			const goal = rest;
 			// What the model currently sees of this conversation.
 			const messages = getHandoffMessages(ctx.sessionManager);
 

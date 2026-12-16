@@ -10,7 +10,10 @@
 /handoff now implement this for teams as well
 /handoff execute phase one of the plan
 /handoff check other places that need this fix
+/handoff help                # 显示完整帮助（--help、-h 同样可用）
 ```
+
+参数、帮助（`help` / `--help` / `-h`）与 Tab 补全遵循仓库统一的[命令规范](../../README.md#命令规范)。
 
 生成后会先在编辑器中展示，供审阅和微调；确认后自动创建一个关联父会话的新会话，并将提示词填入输入框等待发送。
 
