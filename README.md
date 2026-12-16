@@ -4,33 +4,49 @@
 
 ## 扩展一览
 
-| 目录                                               | 注册                                                           | 功能                                                                                                                                 | 运行时依赖         |
-| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| [ask-user-question](extensions/ask-user-question/) | 工具 `ask_user_question`                                       | TUI 弹窗向用户提一个问题（自由输入 / 单选 / 多选），暂停 agent 直到回答；结构化输出供 codemode 读取                                  | 无                 |
-| [shell-timeout](extensions/shell-timeout/)         | 钩子                                                           | 给内置 bash / powershell 工具的 `timeout` 设默认 300 s、上限 600 s                                                                   | 无                 |
-| [todo](extensions/todo/)                           | 工具 `todo`、命令 `/todos`                                     | 任务列表（list / add / set / toggle / clear），状态存于 session entries，分支 / 重载后自动重建                                       | 无                 |
-| [codex-tools](extensions/codex-tools/)             | 命令 `/init` `/diff` `/review` `/recap`                        | 从 codex CLI 移植：生成 AGENTS.md、工作区 diff 查看器、P0–P3 结构化审查、会话速览。Apache-2.0                                        | 无                 |
-| [commit](extensions/commit/)                       | 命令 `/commit`                                                 | 一次低推理模型调用生成 Conventional Commits 消息并提交；`/commit check` 先审阅                                                       | 无                 |
-| [batch-runner](extensions/batch-runner/)           | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                                                      | 无                 |
-| [schedule-prompt](extensions/schedule-prompt/)     | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行                                              | `croner`、`nanoid` |
-| [prompt-loop](extensions/prompt-loop/)             | 命令 `/loop`                                                   | 按固定间隔检测会话是否空闲，空闲时重复发送给定提示词（次数 / 时长上限、温和收尾、`--new` 开新会话）                                  | 无                 |
-| [plan-mode](extensions/plan-mode/)                 | 命令 `/plan` `/steps`、快捷键 `Ctrl+Alt+P`                     | 只读探索与计划执行模式：禁用写入工具与 bash 白名单、提取计划步骤、`[DONE:n]` 进度追踪与 widget                                       | 无                 |
-| [handoff](extensions/handoff/)                     | 命令 `/handoff`                                                | 从当前会话分支提炼上下文与下一步目标，生成自包含提示词并切换到关联父会话的新会话                                                     | 无                 |
-| [session-name](extensions/session-name/)           | 钩子、命令 `/session-name`                                     | 新会话首条提示词后，在后台用一次模型调用总结内容并命名（短提示词原样作名）；`/session-name` 按已有对话重新命名或临时开关             | 无                 |
-| [session-clear](extensions/session-clear/)         | 命令 `/clear`（`--purge`）                                     | 清空当前会话的对话与上下文，保留会话文件、ID 与名称，旧对话留在会话树里可用 `/tree` 找回；`--purge` 彻底删除并新开一个继承名称的会话 | 无                 |
+| 目录                                               | 注册                                                           | 功能                                                                                                                                 | 运行时依赖                        |
+| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| [ask-user-question](extensions/ask-user-question/) | 工具 `ask_user_question`                                       | TUI 弹窗向用户提一个问题（自由输入 / 单选 / 多选），暂停 agent 直到回答；结构化输出供 codemode 读取                                  | 无                                |
+| [shell-timeout](extensions/shell-timeout/)         | 钩子                                                           | 给内置 bash / powershell 工具的 `timeout` 设默认 300 s、上限 600 s                                                                   | 无                                |
+| [todo](extensions/todo/)                           | 工具 `todo`、命令 `/todos`                                     | 任务列表（list / add / set / toggle / clear），状态存于 session entries，分支 / 重载后自动重建                                       | `command-kit`                     |
+| [codex-tools](extensions/codex-tools/)             | 命令 `/init` `/diff` `/review` `/recap`                        | 从 codex CLI 移植：生成 AGENTS.md、工作区 diff 查看器、P0–P3 结构化审查、会话速览。Apache-2.0                                        | `command-kit`                     |
+| [commit](extensions/commit/)                       | 命令 `/commit`                                                 | 一次低推理模型调用生成 Conventional Commits 消息并提交；`/commit check` 先审阅                                                       | `command-kit`                     |
+| [batch-runner](extensions/batch-runner/)           | 命令 `/batch`                                                  | 按清单文件顺序执行多个提示词任务：会话隔离 / 续用、自动重试、断点续跑、汇总报告                                                      | `command-kit`                     |
+| [schedule-prompt](extensions/schedule-prompt/)     | 工具 `schedule_prompt`、命令 `/schedule-prompt`、状态栏 widget | 让 agent 自己安排定时 / 一次性提示词（cron、interval、ISO、相对时间），可在子会话中运行                                              | `croner`、`nanoid`、`command-kit` |
+| [prompt-loop](extensions/prompt-loop/)             | 命令 `/loop`                                                   | 按固定间隔检测会话是否空闲，空闲时重复发送给定提示词（次数 / 时长上限、温和收尾、`--new` 开新会话）                                  | `command-kit`                     |
+| [plan-mode](extensions/plan-mode/)                 | 命令 `/plan` `/steps`、快捷键 `Ctrl+Alt+P`                     | 只读探索与计划执行模式：禁用写入工具与 bash 白名单、提取计划步骤、`[DONE:n]` 进度追踪与 widget                                       | `command-kit`                     |
+| [handoff](extensions/handoff/)                     | 命令 `/handoff`                                                | 从当前会话分支提炼上下文与下一步目标，生成自包含提示词并切换到关联父会话的新会话                                                     | `command-kit`                     |
+| [session-name](extensions/session-name/)           | 钩子、命令 `/session-name`                                     | 新会话首条提示词后，在后台用一次模型调用总结内容并命名（短提示词原样作名）；`/session-name` 按已有对话重新命名或临时开关             | `command-kit`                     |
+| [session-clear](extensions/session-clear/)         | 命令 `/clear`（`--purge`）                                     | 清空当前会话的对话与上下文，保留会话文件、ID 与名称，旧对话留在会话树里可用 `/tree` 找回；`--purge` 彻底删除并新开一个继承名称的会话 | `command-kit`                     |
 
-每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。
+每个目录是一个 npm workspace（有自己的 `package.json`，`pi.extensions` 声明入口），也是离线包里的一个文件夹。带命令的扩展都依赖本仓库的 `command-kit`（见下）。
+
+## 命令规范
+
+所有扩展命令用同一个包 [`packages/command-kit`](packages/command-kit/) 定义：每个命令只写一份声明式定义，参数解析、帮助、出错提示、Tab 补全和 `/` 菜单里的描述都由它生成。用户只需要记住这一套规则，对全部 14 个命令都成立：
+
+1. **`/<命令>` 不带参数 = 执行默认动作**（切换、运行或打开选择界面），永远不会是帮助；只有缺必填参数才报错。
+2. **`/<命令> help`、`--help`、`-h` 显示同一份帮助**。`--help`、`-h` 可出现在任何选项位置；`help` 只在它是唯一的一个词时才算，因为它也可能是自由文本的开头。
+3. **子命令是普通单词，选项以 `--` 开头**：`/batch stop --now`、`/commit check`、`/clear --purge`。带值的选项取下一个词为值；选项放在子命令或第一个位置参数之后，顺序随意。
+4. **自由文本放在最后**：从第一个既非选项、也非位置参数的词开始，原样到行尾（`/loop 5m --count 10 检查构建`）。要以 `-` 开头先写 `--`；整段只有一对引号包着一个词时，引号被去掉。引号只在词首有意义，反斜杠是普通字符（Windows 路径原样保留），词首的 `@`（pi 文件补全插入的）被去掉。
+5. **写错了：一行原因 + `Usage:` 摘要**（红字）；`--help` 才给完整的参数说明和示例。没有界面可通知的模式（print / JSON）下，这些文字写到 stderr。
+6. **补全由同一份定义生成**：敲 `-` 弹出选项（含 `--help`），敲首字母弹出子命令，取值固定的选项（如 `--on-exhaust`）弹出候选值。选中后替换命令名之后已输入的全部内容，词尾带一个空格。
+
+`/` 菜单里的描述沿用 pi 内置命令的格式 `[参数提示] — 简介`，例如 `[--purge] — Empty the conversation; the session and its name stay`。
+
+扩展自己不解析参数、不写用法、不写补全。`test/command-contract.test.ts` 加载全部扩展，对每个命令验证第 2、5、6 条和菜单格式，并要求带命令的扩展以当前版本依赖 command-kit；新命令不合规时 `npm test` 直接失败。各扩展 README 的用法说明是这套规则在具体命令上的形式。
 
 ## 目录结构
 
 ```
-├── package.json / package-lock.json   workspaces: extensions/*；devDependencies 精确锁定 pi 与工具链
+├── package.json / package-lock.json   workspaces: extensions/* 与 packages/*；devDependencies 精确锁定 pi 与工具链
 ├── tsconfig.json                      全部扩展、测试与脚本的类型检查（erasableSyntaxOnly, noUnusedLocals/Parameters, allowImportingTsExtensions）
-├── tsconfig.strict-index.json         额外开启 noUncheckedIndexedAccess 的扩展（目前 batch-runner）
+├── tsconfig.strict-index.json         额外开启 noUncheckedIndexedAccess 的扩展（目前 batch-runner 与 command-kit）
 ├── biome.json / .prettierrc.json      lint（biome）与格式（prettier：tab、双引号、printWidth 150）
 ├── knip.jsonc                         未使用的文件 / 依赖 / 导出（npm run knip）
-├── vitest.config.ts                   extensions/*/test/**/*.test.ts 与 test/**/*.test.ts
-├── test/                              仓库级测试：打包与 link 脚本、.gitignore、跨扩展的约定
+├── vitest.config.ts                   extensions/*/test/**/*.test.ts、packages/*/test/**/*.test.ts 与 test/**/*.test.ts
+├── test/                              仓库级测试：打包与 link 脚本、.gitignore、跨扩展的约定、命令契约（command-contract.test.ts）
+├── packages/command-kit/              斜杠命令的定义方式（声明式定义 → 解析 / 帮助 / 出错提示 / 补全 / 菜单描述），布局与扩展相同，随每个带命令的扩展进离线包
 ├── extensions/<name>/                 一个扩展一个目录：package.json（pi.extensions 声明入口 ./src/index.ts）、src/（源码）、test/、README；改编自他人代码的另带 LICENSE / NOTICE
 ├── scripts/                           带 // @ts-check 的 .mjs，由 npm run typecheck 一并检查
 │   ├── link.mjs                       开发期：把 extensions/* symlink 到 ~/.pi/agent/extensions/
@@ -49,8 +65,8 @@
 ## 开发
 
 ```bash
-npm install            # 安装 pi 类型/运行时、vitest、prettier、biome，以及各扩展声明的运行时依赖（croner、nanoid）
-npm run link           # symlink 8 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
+npm install            # 安装 pi 类型/运行时、vitest、prettier、biome、各扩展声明的运行时依赖（croner、nanoid），并把 packages/ 链接进 node_modules/
+npm run link           # symlink 12 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
 # 在 pi 会话里 /reload；改代码后即时生效，不需要复制
 npm run check          # format:check → lint → typecheck → knip → test，推送前必须全绿
 ```
@@ -59,14 +75,14 @@ npm run check          # format:check → lint → typecheck → knip → test�
 
 其它命令：
 
-| 命令                        | 作用                                                                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run typecheck`         | `tsc --noEmit`（全部）+ `tsc -p tsconfig.strict-index.json`                                                                                            |
-| `npm test` / `npm run test` | vitest；`schedule-prompt/test/integration.test.ts` 会用真实 pi 加载器 + 本地假模型跑一遍，`test/pack.test.ts` 会在仓库副本上跑一遍打包（不带加载验证） |
-| `npm run knip`              | 未使用的文件、依赖、导出（配置在 `knip.jsonc`）                                                                                                        |
-| `npm run format`            | prettier 写入                                                                                                                                          |
-| `npm run pack`              | 生成离线包（见下）                                                                                                                                     |
-| `npm run verify`            | 对 `npm run pack -- --keep-stage` 留下的 `dist/stage` 单独跑加载验证                                                                                   |
+| 命令                        | 作用                                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run typecheck`         | `tsc --noEmit`（全部）+ `tsc -p tsconfig.strict-index.json`                                                                                                                                                        |
+| `npm test` / `npm run test` | vitest；`schedule-prompt/test/integration.test.ts` 会用真实 pi 加载器 + 本地假模型跑一遍，`test/pack.test.ts` 会在仓库副本上跑一遍打包（不带加载验证），`test/command-contract.test.ts` 会加载全部扩展核对命令规范 |
+| `npm run knip`              | 未使用的文件、依赖、导出（配置在 `knip.jsonc`）                                                                                                                                                                    |
+| `npm run format`            | prettier 写入                                                                                                                                                                                                      |
+| `npm run pack`              | 生成离线包（见下）                                                                                                                                                                                                 |
+| `npm run verify`            | 对 `npm run pack -- --keep-stage` 留下的 `dist/stage` 单独跑加载验证                                                                                                                                               |
 
 提交前钩子（对暂存文件跑 prettier + biome；暂存内容与工作区不一致时拒绝提交——它读的是工作区，只有两者一致时检查的才是要提交的内容）：`git config core.hooksPath .githooks`，每个 clone 设置一次。
 
@@ -83,7 +99,7 @@ npm run check && npm run pack
 `npm run pack` 在打包前做的事，任何一项失败都不会产出包：
 
 1. **暂存**：只拷贝 pi 会读取的文件（去掉 `test/`、工具配置、点文件，以及扩展自身工具留在源码目录里的产物：`*.progress.json*`、`*.report.md`），并写出精简的 `package.json`（名称、版本、描述、许可、运行时依赖、`pi.extensions`）。
-2. **运行时依赖**：按 `dependencies` 声明拷贝 npm 包（含传递依赖，去掉 `.d.ts`、source map、文档、测试）到扩展自己的 `node_modules/`；同一包出现两个版本则报错；解析到的版本与声明不一致（例如嵌套的 `node_modules` 丢了，向上找到了别的版本）也报错。`manifest.json` 里每个扩展和整个包的文件数就是包里的实际文件数（`test/pack.test.ts` 守着这一点）。
+2. **运行时依赖**：按 `dependencies` 声明拷贝 npm 包（含传递依赖，去掉 `.d.ts`、source map、文档、测试）到扩展自己的 `node_modules/`；同一包出现两个版本则报错；解析到的版本与声明不一致（例如嵌套的 `node_modules` 丢了，向上找到了别的版本）也报错。本仓库自己的 `packages/` 也是这样声明的依赖：`npm install` 把它链接进根 `node_modules/`，打包时复制它的文件（不含测试和文档）。`manifest.json` 里每个扩展和整个包的文件数就是包里的实际文件数（`test/pack.test.ts` 守着这一点）。
 3. **跨平台检查**（目标是 Windows 11 x64，而打包机通常是 Linux）：依赖不得限定 `os` / `cpu`、不得含 `.node` / `.dll` / `.so` 等二进制；路径不得含 Windows 非法字符、保留设备名、结尾点或空格；不得有仅大小写不同的重名；不得有 symlink。
 4. **导入检查**：源码里的每个裸导入必须是 Node 内置模块、pi 提供的包（`@earendil-works/pi-ai` / `pi-agent-core` / `pi-coding-agent` / `pi-tui`、`typebox`）或能在扩展自己的 `node_modules/` 里找到——防止开发期靠 npm 提升的邻居依赖蒙混过关。
 5. **加载验证**：把暂存目录复制到系统临时目录下的一个 scratch agent 目录，用 pi 的 `DefaultResourceLoader` 加载：0 error、0 warning，每个扩展都被发现，注册的工具 / 命令与 `scripts/verify-bundle.mjs` 里的 `EXPECTED` 完全一致，且没有命令遮蔽 pi 内置命令。
@@ -103,9 +119,10 @@ npm run check && npm run pack
 1. 按统一布局建目录（8 个扩展一致，`test/conventions.test.ts` 守着它）：`package.json`、`README.md`、`src/`（源码；入口固定为 `src/index.ts`，默认导出 `function (pi: ExtensionAPI)`）、`test/`（测试与测试辅助）；改编自他人代码的另带 `LICENSE` / `NOTICE`。入口在 `package.json` 里声明：`"pi": { "extensions": ["./src/index.ts"] }`——pi 先读这个字段，找不到才回退到目录顶层的 `index.ts`，而它不会自动发现 `src/`，所以这条声明不能省。模块多的扩展按职责分子目录（codex-tools 的 `src/commands/`、schedule-prompt 的 `src/ui/`），其余模块与 `index.ts` 平级放在 `src/` 下；扩展目录下不直接放 `.ts` 文件。
 2. `package.json`：`name`、`version`、`description`、`license`、`type: "module"`；用到的 pi 包写进 `peerDependencies`（范围 `*`），**不要**写进 `dependencies`（pi 会在加载时映射到自己的副本，带一份会造成重复模块并收到警告）；真正的运行时依赖用精确版本写进 `dependencies`：开发期 `npm install` 会把它们装到根 `node_modules/`（与其它依赖版本冲突时嵌套在扩展自己的 `node_modules/` 下，目前 nanoid 5 与 vite 带的 nanoid 3 就是这样），jiti 从扩展文件向上查找就能解析；打包时 `pack.mjs` 再把它们收回扩展目录。
 3. 在 `scripts/verify-bundle.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm run pack` 失败。
-4. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。
-5. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`；`tsc` 的 `erasableSyntaxOnly` 会拒绝），这样将来 pi 若改用 Node 原生类型剥离也能加载；按键不要自己比较转义序列——可配置的键位（上下、确认、取消、中断）走 `KeybindingsManager` 的 `tui.select.*` / `app.interrupt`，查看器类固定的单字母快捷键直接比较字符或用 pi-tui 的 `matchesKey`。
-6. 导出给别的模块用的符号才加 `export`。`npm run knip` 报告没人用的文件、依赖和导出，但测试文件也算入口，所以只被测试使用的导出它不报——为测试留的缝，在注释里写明。
+4. 命令一律用 `@pi-extensions/command-kit` 的 `command(pi, name, { … })` 定义，并把 `"@pi-extensions/command-kit": "<当前版本>"` 写进 `dependencies`（精确版本，`npm run pack` 会核对；`test/command-contract.test.ts` 会核对它等于 `packages/command-kit/package.json` 的版本）。不要手写参数解析、用法文本或 `getArgumentCompletions`：规则见上面的[命令规范](#命令规范)，写法见 [packages/command-kit/README.md](packages/command-kit/README.md)。
+5. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。
+6. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`；`tsc` 的 `erasableSyntaxOnly` 会拒绝），这样将来 pi 若改用 Node 原生类型剥离也能加载；按键不要自己比较转义序列——可配置的键位（上下、确认、取消、中断）走 `KeybindingsManager` 的 `tui.select.*` / `app.interrupt`，查看器类固定的单字母快捷键直接比较字符或用 pi-tui 的 `matchesKey`。
+7. 导出给别的模块用的符号才加 `export`。`npm run knip` 报告没人用的文件、依赖和导出，但测试文件也算入口，所以只被测试使用的导出它不报——为测试留的缝，在注释里写明。
 
 ## 与 pi-config 的关系
 
