@@ -84,12 +84,13 @@ describe("convention: line endings are the repository's decision, not the clone'
 	});
 });
 
-describe("convention: an extension is src/ and test/ below a package.json", () => {
+describe("convention: an extension and a shared package are src/ and test/ below a package.json", () => {
 	// The layout every extension shares: pi loads src/ (the entry package.json declares),
 	// test/ never ships, and nothing sits loose next to package.json. Six extensions were
 	// flat while schedule-prompt was not, so each README described a different tree.
 	// pi finds an index.ts at the top of an extension folder by itself but never looks
 	// into src/: the declaration in package.json is what makes this layout load.
+	// The packages/ the extensions share follow the same layout, and ship the same way.
 	const extensionsDir = join(repoRoot, "extensions");
 	const extensions = readdirSync(extensionsDir, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory() && existsSync(join(extensionsDir, entry.name, "package.json")))
@@ -103,10 +104,11 @@ describe("convention: an extension is src/ and test/ below a package.json", () =
 		}
 	});
 
-	it("keeps its TypeScript under src/ and test/, nowhere else", () => {
-		const elsewhere = sourceFiles(["extensions"])
-			.map((file) => relative(extensionsDir, file).split(sep))
-			.filter((segments) => segments.length < 3 || (segments[1] !== "src" && segments[1] !== "test"))
+	it("keeps its TypeScript under src/ and test/, nowhere else, in extensions/ and in packages/ alike", () => {
+		const elsewhere = sourceFiles(["extensions", "packages"])
+			.map((file) => relative(repoRoot, file).split(sep))
+			// extensions/<name>/src|test/… and packages/<name>/src|test/…: the third segment says which.
+			.filter((segments) => segments.length < 4 || (segments[2] !== "src" && segments[2] !== "test"))
 			.map((segments) => segments.join("/"));
 		expect(elsewhere).toEqual([]);
 	});

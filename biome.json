@@ -37,6 +37,6 @@
 		}
 	},
 	"files": {
-		"includes": ["extensions/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs", "*.config.ts"]
+		"includes": ["extensions/**/*.ts", "packages/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs", "*.config.ts"]
 	}
 }

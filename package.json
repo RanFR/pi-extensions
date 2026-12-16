@@ -6,7 +6,8 @@
 	"description": "RanFR 的 pi 扩展合集：统一开发、检查与离线打包（Windows / Linux / macOS）",
 	"license": "MIT",
 	"workspaces": [
-		"extensions/*"
+		"extensions/*",
+		"packages/*"
 	],
 	"engines": {
 		"node": ">=22.19.0"
