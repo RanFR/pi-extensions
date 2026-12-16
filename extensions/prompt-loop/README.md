@@ -20,7 +20,10 @@
 /loop status          查看当前或最近一次循环的状态
 /loop stop            温和停止：等待当前执行自然完成后停止
 /loop stop --now      立即中止当前执行并停止循环
+/loop help            显示完整帮助（--help、-h 同样可用）
 ```
+
+参数、帮助（`help` / `--help` / `-h`）与 Tab 补全遵循仓库统一的[命令规范](../../README.md#命令规范)。
 
 ### 选项
 
@@ -54,7 +57,7 @@ npm run check   # format:check -> lint -> typecheck -> knip -> test
 npm run pack    # 生成离线分发包到 dist/
 ```
 
-运行时零外部依赖，仅支持 pi 交互式 TUI 模式。
+没有第三方运行时依赖，只有本仓库的 `@pi-extensions/command-kit`；需要在能显示界面的模式里运行（TUI 或 RPC）。
 
 ## 许可证
 

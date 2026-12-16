@@ -1,38 +1,28 @@
 /**
- * prompt-loop: fixed-interval prompt repetition extension for pi.
+ * prompt-loop: sends a prompt again and again, at a fixed interval.
  *
- * Polls at a fixed interval to check whether the current prompt execution has
- * finished; when idle, dispatches the given prompt again until max execution
- * count, max duration, Esc abort, or `/loop stop` is reached.
+ * It waits for the interval and checks whether the session is idle; when it is, the
+ * prompt goes out again, until the count (--count), the time (--duration), the
+ * interrupt key or `/loop stop` ends the loop.
  *
  * Usage:
- *   /loop <interval> [--count N] [--duration D] [--new] <prompt>
- *   /loop <interval> [--count N] [--duration D] [--new] --file <path>
+ *   /loop <interval> [--count N] [--duration D] [--new] [--file <path>] <prompt>
  *   /loop status
  *   /loop stop [--now]
  *
- * TUI mode only; startup is rejected in print/rpc/json mode.
+ * Only where something can be shown: the interactive terminal, or RPC.
+ *
+ * @module
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { command, files, sub, wholeNumber } from "@pi-extensions/command-kit";
 import { LoopEngine } from "./engine.ts";
-import { LoopParseError, parseLoopCommand } from "./parser.ts";
+import { readDuration } from "./parser.ts";
 import type { LoopConfig, LoopSessionLeg, LoopSnapshot } from "./types.ts";
 import { formatStatusReport } from "./widget.ts";
-
-const USAGE = [
-	"Usage:",
-	"  /loop <interval> [--count N] [--duration D] [--new] <prompt>",
-	"  /loop <interval> [--count N] [--duration D] [--new] --file <path>",
-	"  /loop status         show current or last loop status",
-	"  /loop stop [--now]   stop after current run / abort and stop immediately",
-	"",
-	"Examples:",
-	"  /loop 5m --count 10 Check build status and fix any failing tests",
-	"  /loop 10m --duration 2h --new --file @prompts/check.md",
-].join("\n");
 
 /**
  * Module-level wiring state so an active loop survives `newSession()` factory
@@ -133,96 +123,124 @@ export default function promptLoopExtension(pi: ExtensionAPI): void {
 		activeEngine = null;
 	});
 
-	pi.registerCommand("loop", {
-		description: "Repeatedly run a prompt on a fixed-interval idle check with max count or max duration",
-		handler: async (args, ctx) => {
-			if (!ctx.hasUI) {
-				ctx.ui.notify("/loop requires interactive TUI mode.", "error");
-				return;
-			}
+	/** `/loop status`: the running loop, or the last one. */
+	function showStatus(ctx: ExtensionCommandContext): void {
+		const snap = activeEngine?.getSnapshot() ?? lastSnapshot;
+		if (!snap) {
+			ctx.ui.notify("No prompt loop has been started yet.", "info");
+			return;
+		}
+		ctx.ui.notify(formatStatusReport(snap, Date.now()), "info");
+	}
 
-			let parsed: ReturnType<typeof parseLoopCommand>;
+	/** `/loop stop`: after the run in progress, or at once. */
+	function stopLoop(ctx: ExtensionCommandContext, now: boolean): void {
+		if (!activeEngine?.isActive()) {
+			ctx.ui.notify("No active prompt loop to stop.", "info");
+			return;
+		}
+		activeEngine.requestStop(now);
+	}
+
+	/** `/loop <interval> [options] <prompt>`: the prompt from the line or from --file, then the engine starts. */
+	async function startLoop(
+		asked: { intervalMs: number; maxCount?: number; maxDurationMs?: number; newSession: boolean; file?: string; prompt?: string },
+		ctx: ExtensionCommandContext,
+	): Promise<void> {
+		if (activeEngine?.isActive()) {
+			ctx.ui.notify("A prompt loop is already running. Use `/loop stop` before starting a new one.", "warning");
+			return;
+		}
+
+		let prompt: string;
+		let promptSource: string;
+		if (asked.file !== undefined) {
+			const resolved = path.resolve(ctx.cwd, asked.file);
 			try {
-				parsed = parseLoopCommand(args);
+				prompt = fs.readFileSync(resolved, "utf8").trim();
 			} catch (err) {
-				const msg = err instanceof LoopParseError ? err.message : String(err);
-				ctx.ui.notify(`${msg}\n\n${USAGE}`, "error");
+				const msg = err instanceof Error ? err.message : String(err);
+				ctx.ui.notify(`Failed to read prompt file "${asked.file}": ${msg}`, "error");
 				return;
 			}
-
-			if (parsed.kind === "help") {
-				ctx.ui.notify(USAGE, "info");
+			if (!prompt) {
+				ctx.ui.notify(`Prompt file "${asked.file}" is empty.`, "error");
 				return;
 			}
+			promptSource = asked.file;
+		} else {
+			prompt = asked.prompt ?? "";
+			promptSource = "inline";
+		}
 
-			if (parsed.kind === "status") {
-				const snap = activeEngine?.getSnapshot() ?? lastSnapshot;
-				if (!snap) {
-					ctx.ui.notify("No prompt loop has been started yet.", "info");
-					return;
+		const config: LoopConfig = {
+			intervalMs: asked.intervalMs,
+			...(asked.maxCount !== undefined ? { maxCount: asked.maxCount } : {}),
+			...(asked.maxDurationMs !== undefined ? { maxDurationMs: asked.maxDurationMs } : {}),
+			newSession: asked.newSession,
+			prompt,
+			promptSource,
+		};
+
+		const engine = new LoopEngine({
+			config,
+			leg: adaptCommandLeg(pi, ctx),
+			onFinish: (snapshot) => {
+				lastSnapshot = snapshot;
+				if (activeEngine === engine) {
+					activeEngine = null;
 				}
-				ctx.ui.notify(formatStatusReport(snap, Date.now()), "info");
-				return;
-			}
+			},
+		});
 
-			if (parsed.kind === "stop") {
-				if (!activeEngine?.isActive()) {
-					ctx.ui.notify("No active prompt loop to stop.", "info");
-					return;
-				}
-				activeEngine.requestStop(parsed.now);
-				return;
-			}
+		activeEngine = engine;
+		engine.start();
+	}
 
-			// parsed.kind === "start"
-			if (activeEngine?.isActive()) {
-				ctx.ui.notify("A prompt loop is already running. Use `/loop stop` before starting a new one.", "warning");
-				return;
-			}
-
-			let prompt: string;
-			let promptSource: string;
-			if (parsed.filePath !== undefined) {
-				const resolved = path.resolve(ctx.cwd, parsed.filePath);
-				try {
-					prompt = fs.readFileSync(resolved, "utf8").trim();
-				} catch (err) {
-					const msg = err instanceof Error ? err.message : String(err);
-					ctx.ui.notify(`Failed to read prompt file "${parsed.filePath}": ${msg}`, "error");
-					return;
-				}
-				if (!prompt) {
-					ctx.ui.notify(`Prompt file "${parsed.filePath}" is empty.`, "error");
-					return;
-				}
-				promptSource = parsed.filePath;
-			} else {
-				prompt = parsed.inlinePrompt ?? "";
-				promptSource = "inline";
-			}
-
-			const config: LoopConfig = {
-				intervalMs: parsed.intervalMs,
-				...(parsed.maxCount !== undefined ? { maxCount: parsed.maxCount } : {}),
-				...(parsed.maxDurationMs !== undefined ? { maxDurationMs: parsed.maxDurationMs } : {}),
-				newSession: parsed.newSession,
-				prompt,
-				promptSource,
-			};
-
-			const engine = new LoopEngine({
-				config,
-				leg: adaptCommandLeg(pi, ctx),
-				onFinish: (snapshot) => {
-					lastSnapshot = snapshot;
-					if (activeEngine === engine) {
-						activeEngine = null;
-					}
-				},
-			});
-
-			activeEngine = engine;
-			engine.start();
+	command(pi, "loop", {
+		summary: "Send a prompt again and again, at a fixed interval",
+		params: { interval: { description: "How long to wait between two runs: 30s, 5m, 1h or 1h30m", parse: readDuration } },
+		flags: {
+			count: { description: "Stop after this many runs", aliases: ["--max", "-n"], placeholder: "N", parse: wholeNumber(1) },
+			duration: { description: "Stop once this much time has passed", aliases: ["--max-time", "-d"], placeholder: "D", parse: readDuration },
+			new: "Run every repetition in a session of its own",
+			// pi's completion has no session context: the files of the working directory of the process.
+			file: {
+				description: "Read the prompt from this file instead of the command line",
+				aliases: ["-f"],
+				placeholder: "<path>",
+				complete: files(() => process.cwd()),
+			},
 		},
+		rest: { name: "prompt", description: "What to send on every run, as typed", optional: true },
+		needsUI: "any",
+		validate: ({ flags, rest }) => {
+			if (flags.file !== undefined && !flags.file.trim()) return "--file names no file.";
+			if (flags.file !== undefined && rest !== undefined) return "Name a file with --file, or write the prompt on the command line: not both.";
+			if (flags.file === undefined && rest === undefined) return "Missing <prompt>: write it on the command line, or name a file with --file.";
+			return undefined;
+		},
+		examples: ["/loop 5m --count 10 Check build status and fix any failing tests", "/loop 10m --duration 2h --new --file prompts/check.md"],
+		subs: {
+			status: sub({ summary: "Show the current or the last loop", needsUI: "any", run: (_args, ctx) => showStatus(ctx) }),
+			stop: sub({
+				summary: "End the running loop",
+				flags: { now: "Abort the run in progress instead of letting it finish" },
+				needsUI: "any",
+				run: ({ flags }, ctx) => stopLoop(ctx, flags.now),
+			}),
+		},
+		run: ({ params, flags, rest }, ctx) =>
+			startLoop(
+				{
+					intervalMs: params.interval,
+					maxCount: flags.count,
+					maxDurationMs: flags.duration,
+					newSession: flags.new,
+					file: flags.file,
+					prompt: rest,
+				},
+				ctx,
+			),
 	});
 }
