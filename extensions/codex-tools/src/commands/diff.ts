@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, truncateToWidth, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { command } from "@pi-extensions/command-kit";
 import { getWorkingTreeDiff } from "../git.ts";
 
 /** Cap viewer content so giant diffs cannot stall the TUI. */
@@ -180,9 +181,9 @@ async function writePatchFile(diff: string): Promise<string> {
  * @param pi - Extension API used to register the command and run git.
  */
 export function registerDiffCommand(pi: ExtensionAPI): void {
-	pi.registerCommand("diff", {
-		description: "Show git diff incl. untracked files",
-		handler: async (_args, ctx) => {
+	command(pi, "diff", {
+		summary: "Show git diff incl. untracked files",
+		run: async (_args, ctx) => {
 			if (ctx.hasUI) ctx.ui.setStatus("diff", "Computing diff...");
 			const result = await getWorkingTreeDiff(pi.exec, ctx.cwd);
 			if (ctx.hasUI) ctx.ui.setStatus("diff", undefined);

@@ -14,6 +14,7 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { command } from "@pi-extensions/command-kit";
 import { RESPONSE_LANGUAGE } from "../language.ts";
 
 /**
@@ -79,9 +80,10 @@ Write the document in ${RESPONSE_LANGUAGE}, section headings included. Keep comm
  * @param pi - Extension API used to register the command and send messages.
  */
 export function registerInitCommand(pi: ExtensionAPI): void {
-	pi.registerCommand("init", {
-		description: "Create an AGENTS.md file with instructions for pi",
-		handler: async (args, ctx) => {
+	command(pi, "init", {
+		summary: "Create an AGENTS.md file with instructions for pi",
+		rest: { name: "instructions", description: "What the guide should pay attention to", optional: true },
+		run: async ({ rest }, ctx) => {
 			const agentsPath = join(ctx.cwd, "AGENTS.md");
 			try {
 				await access(agentsPath);
@@ -91,8 +93,7 @@ export function registerInitCommand(pi: ExtensionAPI): void {
 				// not found — proceed
 			}
 
-			const extra = args.trim();
-			const prompt = extra.length > 0 ? `${INIT_PROMPT}\n\nAdditional user instructions: ${extra}` : INIT_PROMPT;
+			const prompt = rest ? `${INIT_PROMPT}\n\nAdditional user instructions: ${rest}` : INIT_PROMPT;
 			pi.sendUserMessage(prompt, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
 		},
 	});

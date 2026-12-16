@@ -60,7 +60,10 @@
 /review main               # 裸分支名，等价于 base <branch>
 /review commit <sha>       # 审查指定提交
 /review <sha>              # 7–40 位十六进制视为提交 SHA
+/review base <branch>       # 分支名可用 Tab 补全
 ```
+
+四个命令的参数、帮助（`help` / `--help` / `-h`）与 Tab 补全遵循仓库统一的[命令规范](../../README.md#命令规范)；`/init [说明]` 的说明是自由文本，不会被当成选项。
 
 **工作方式**：
 
@@ -119,7 +122,7 @@ src/language.ts     # /init、/review、/recap 的输出语言（RESPONSE_LANGUA
 src/commands/       # 每个命令一个模块
   init.ts           # /init
   diff.ts           # /diff（含全屏查看器组件）
-  review.ts         # /review（目标解析 + rubric 构造）
+  review.ts         # /review（命令定义、选择框 + rubric 构造）
   recap.ts          # /recap（对话提取 + 旁路模型调用 + 浮层展示）
 test/               # 单元测试（/init、/recap、/review、/diff 与 git 辅助）
 package.json        # npm workspace 清单；pi.extensions 声明入口 ./src/index.ts

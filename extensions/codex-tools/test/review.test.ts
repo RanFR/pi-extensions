@@ -43,6 +43,7 @@ describe("/review <target>: named targets", () => {
 		expect(lastNotice(host).type).toBe("error");
 		expect(lastNotice(host).message).toContain("could not detect a default branch");
 		expect(lastNotice(host).message).toContain("/review base <branch>");
+		expect(lastNotice(host).message).toContain("\nUsage:\n  /review [<branch|sha>]");
 	});
 
 	it("/review base <branch> that shares no history with HEAD is an error, not a review of nothing", async () => {
@@ -71,7 +72,7 @@ describe("/review <target>: named targets", () => {
 		await host.command.handler("commit", host.ctx);
 		expect(host.sent).toHaveLength(0);
 		expect(lastNotice(host).type).toBe("error");
-		expect(lastNotice(host).message).toContain('expected "commit <sha>"');
+		expect(lastNotice(host).message).toBe("Missing <sha>.\nUsage:\n  /review [<branch|sha>]\n  /review base [<branch>]\n  /review commit <sha>");
 	});
 
 	it("/review commit <sha> names the commit and its subject", async () => {
@@ -99,7 +100,7 @@ describe("/review <target>: named targets", () => {
 		const host = await setup({ git: repository({ defaultBranch: "main" }) });
 		await host.command.handler("base a b", host.ctx);
 		expect(host.sent).toHaveLength(0);
-		expect(lastNotice(host).message).toContain("invalid /review arguments: base a b");
+		expect(lastNotice(host).message).toContain('Unexpected argument "b".');
 	});
 
 	it("outside a repository: reports and sends nothing", async () => {
@@ -182,16 +183,23 @@ describe("/review: the prompt", () => {
 });
 
 describe("/review: argument completions", () => {
-	it("offer the two keyword forms, filtered by prefix", async () => {
+	it("offer the subcommands and help by their first letters, each a whole word", async () => {
 		const host = await setup({ git: repository() });
-		const complete = (prefix: string) => host.command.getArgumentCompletions?.(prefix);
-		// `value` is what pi inserts, so it must be a complete keyword on its own.
-		expect(complete("")).toEqual([
-			{ value: "base", label: "base <branch>" },
-			{ value: "commit", label: "commit <sha>" },
-		]);
-		expect(complete("b")).toEqual([{ value: "base", label: "base <branch>" }]);
-		expect(complete("comm")).toEqual([{ value: "commit", label: "commit <sha>" }]);
-		expect(complete("zzz")).toBeNull();
+		// `value` is what pi inserts in place of everything typed so far.
+		const complete = async (typed: string) => (await host.command.getArgumentCompletions?.(typed))?.map((item) => item.value) ?? null;
+		expect(await complete("")).toEqual(["base ", "commit ", "help "]);
+		expect(await complete("b")).toEqual(["base "]);
+		expect(await complete("comm")).toEqual(["commit "]);
+		expect(await complete("zzz")).toBeNull();
+	});
+
+	it("offer the local branches for a parameter that is a branch, reading them from git once in a while", async () => {
+		const host = await setup({ git: repository({ branches: ["develop", "feature/login"] }) });
+		const complete = async (typed: string) => (await host.command.getArgumentCompletions?.(typed))?.map((item) => item.value) ?? null;
+		expect(await complete("f")).toEqual(["feature/login "]);
+		expect(await complete("fe")).toEqual(["feature/login "]);
+		expect(await complete("base d")).toEqual(["base develop "]);
+		// pi asks for every letter typed; four suggestions cost one `git branch`.
+		expect(host.gitCalls.filter((args) => args[0] === "branch")).toHaveLength(1);
 	});
 });

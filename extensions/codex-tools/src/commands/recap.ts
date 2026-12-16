@@ -14,6 +14,7 @@ import { uuidv7 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, matchesKey, Text } from "@earendil-works/pi-tui";
+import { command } from "@pi-extensions/command-kit";
 import { RESPONSE_LANGUAGE } from "../language.ts";
 
 /** Caps the transcript so the whole recap prompt stays around 8k tokens (~32 KB). */
@@ -201,9 +202,9 @@ async function showRecapUi(recap: RecapResult, ctx: ExtensionCommandContext): Pr
  * @param pi - Extension API used to register the command.
  */
 export function registerRecapCommand(pi: ExtensionAPI): void {
-	pi.registerCommand("recap", {
-		description: "Summarize the conversation so far",
-		handler: async (_args, ctx) => {
+	command(pi, "recap", {
+		summary: "Summarize the conversation so far",
+		run: async (_args, ctx) => {
 			const conversationText = buildConversationText(ctx.sessionManager.getBranch());
 			if (conversationText.trim().length === 0) {
 				if (ctx.hasUI) ctx.ui.notify("There is no conversation history to recap", "warning");

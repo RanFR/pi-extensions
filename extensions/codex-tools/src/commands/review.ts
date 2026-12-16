@@ -12,7 +12,7 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import type { AutocompleteItem } from "@earendil-works/pi-tui";
+import { command, type Completer, sub, UsageError } from "@pi-extensions/command-kit";
 import { commitTitle, defaultBranch, isGitRepo, localBranches, mergeBase } from "../git.ts";
 import { RESPONSE_LANGUAGE } from "../language.ts";
 
@@ -75,51 +75,15 @@ function looksLikeSha(value: string): boolean {
 	return /^[0-9a-f]{7,40}$/.test(value);
 }
 
-/**
- * Resolves what to review from the command arguments.
- *
- * Accepted forms: "" (interactive picker), "base" (the detected default branch),
- * "base <branch>", "commit <sha>", a bare branch name, or a bare commit SHA.
- *
- * @returns The resolved target, or undefined when the user cancels the picker.
- * @throws When the arguments do not match any accepted form, or when `base` is asked
- *   for without a branch and no default branch can be detected.
- */
-async function resolveTarget(pi: ExtensionAPI, args: string, ctx: ExtensionCommandContext): Promise<ReviewTarget | undefined> {
-	const trimmed = args.trim();
-	const parts = trimmed.split(/\s+/);
-
-	if (trimmed.length > 0) {
-		if (parts[0] === "base") {
-			if (parts.length === 2) return { kind: "base", branch: parts[1] };
-			if (parts.length === 1) {
-				// `/review base`: the same detection the picker uses (origin/HEAD, then
-				// main, then master). Falling through to the bare-branch form would review
-				// against a branch literally named "base".
-				const branch = await defaultBranch(pi.exec, ctx.cwd);
-				if (!branch) {
-					throw new Error("could not detect a default branch (origin/HEAD, main, master); name one with: /review base <branch>");
-				}
-				return { kind: "base", branch };
-			}
-		} else if (parts[0] === "commit") {
-			if (parts.length === 2) return { kind: "commit", sha: parts[1] };
-			throw new Error(`invalid /review arguments: ${trimmed} (expected "commit <sha>")`);
-		} else if (parts.length === 1) {
-			return looksLikeSha(parts[0]) ? { kind: "commit", sha: parts[0] } : { kind: "base", branch: parts[0] };
-		}
-		// Anything left is malformed: "base a b", or a branch name with a space in it.
-		throw new Error(`invalid /review arguments: ${trimmed} (expected "", "base [branch]", "commit <sha>", a branch name, or a commit SHA)`);
-	}
-
-	const fallback: ReviewTarget = { kind: "uncommitted" };
-	if (!ctx.hasUI) return fallback;
+/** Asks what to review. Undefined when the picker is dismissed. */
+async function pickTarget(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<ReviewTarget | undefined> {
+	if (!ctx.hasUI) return { kind: "uncommitted" };
 
 	const base = await defaultBranch(pi.exec, ctx.cwd);
 	const options = ["Uncommitted changes", ...(base ? [`Base branch (${base})`] : ["Base branch"]), "Specific commit..."];
 	const choice = await ctx.ui.select("Review what?", options);
 	if (!choice) return undefined;
-	if (choice.startsWith("Uncommitted")) return fallback;
+	if (choice.startsWith("Uncommitted")) return { kind: "uncommitted" };
 	if (choice.startsWith("Base branch")) {
 		if (base) return { kind: "base", branch: base };
 		const branches = await localBranches(pi.exec, ctx.cwd);
@@ -131,6 +95,60 @@ async function resolveTarget(pi: ExtensionAPI, args: string, ctx: ExtensionComma
 	const sha = await ctx.ui.input("Commit SHA:");
 	if (!sha || sha.trim().length === 0) return undefined;
 	return { kind: "commit", sha: sha.trim() };
+}
+
+/** The branch `/review base` means: the one given, else the detected default (origin/HEAD, then main, then master). */
+async function baseBranch(pi: ExtensionAPI, ctx: ExtensionCommandContext, named: string | undefined): Promise<ReviewTarget> {
+	if (named !== undefined) return { kind: "base", branch: named };
+	const branch = await defaultBranch(pi.exec, ctx.cwd);
+	if (!branch) throw new UsageError("could not detect a default branch (origin/HEAD, main, master); name one: /review base <branch>.");
+	return { kind: "base", branch };
+}
+
+/**
+ * Reviews what `choose` settles on; the picker, when the arguments named nothing.
+ * The repository is checked first, so that nothing else reaches git outside one.
+ */
+async function review(pi: ExtensionAPI, ctx: ExtensionCommandContext, choose: () => Promise<ReviewTarget | undefined>): Promise<void> {
+	if (!(await isGitRepo(pi.exec, ctx.cwd))) {
+		if (ctx.hasUI) ctx.ui.notify("/review — not inside a git repository", "error");
+		return;
+	}
+	let prompt: string;
+	try {
+		const target = await choose();
+		if (!target) return;
+		prompt = await buildPrompt(pi, ctx.cwd, target);
+	} catch (error) {
+		// A refusal of the arguments is shown with the usage, by the command kit.
+		if (error instanceof UsageError) throw error;
+		if (ctx.hasUI) ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+		return;
+	}
+	// Behind a turn that is running; at once when the agent is idle.
+	pi.sendUserMessage(prompt, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+}
+
+/** How long the branch names of a completion stay good: pi asks again for every letter typed. */
+const BRANCHES_GOOD_FOR_MS = 10_000;
+
+/**
+ * Suggests the local branches. pi's completion has no session context, so this looks at the
+ * working directory of the process; where that is no repository, there is nothing to suggest.
+ * The names are read from git once in a while, not for every letter.
+ */
+function branchNames(pi: ExtensionAPI): Completer {
+	let known: { at: number; names: string[] } | undefined;
+	return async ({ prefix }) => {
+		if (!known || Date.now() - known.at > BRANCHES_GOOD_FOR_MS) {
+			try {
+				known = { at: Date.now(), names: await localBranches(pi.exec, process.cwd()) };
+			} catch {
+				return [];
+			}
+		}
+		return known.names.filter((name) => name.startsWith(prefix)).map((name) => ({ value: name, label: name }));
+	};
 }
 
 /**
@@ -172,41 +190,42 @@ async function buildPrompt(pi: ExtensionAPI, cwd: string, target: ReviewTarget):
 }
 
 /**
- * Registers the `/review` command with argument autocompletion.
+ * Registers the `/review` command.
  *
- * Verifies the cwd is a git repository, resolves the review target, then
- * sends the composed prompt into the session (as a follow-up message when
- * the agent is still running).
- *
- * @param pi - Extension API used to register the command, run git, and send messages.
+ * What to review is read from the arguments: a branch or a commit by itself, `base`
+ * with or without a branch, `commit` with a SHA. Without arguments the picker asks.
  */
 export function registerReviewCommand(pi: ExtensionAPI): void {
-	pi.registerCommand("review", {
-		description: "Review current changes and find issues",
-		getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
-			const items: AutocompleteItem[] = [
-				{ value: "base", label: "base <branch>" },
-				{ value: "commit", label: "commit <sha>" },
-			];
-			const filtered = items.filter((i) => i.value.startsWith(prefix));
-			return filtered.length > 0 ? filtered : null;
+	// One completer for both places a branch is typed: they share what was read from git.
+	const branches = branchNames(pi);
+	command(pi, "review", {
+		summary: "Review changes and report findings by priority",
+		params: {
+			target: {
+				description: "A branch to review the changes against, or the SHA of a commit to review",
+				placeholder: "branch|sha",
+				optional: true,
+				complete: branches,
+			},
 		},
-		handler: async (args, ctx) => {
-			if (!(await isGitRepo(pi.exec, ctx.cwd))) {
-				if (ctx.hasUI) ctx.ui.notify("/review — not inside a git repository", "error");
-				return;
-			}
-			let target: ReviewTarget | undefined;
-			let prompt: string;
-			try {
-				target = await resolveTarget(pi, args, ctx);
-				if (!target) return;
-				prompt = await buildPrompt(pi, ctx.cwd, target);
-			} catch (error) {
-				if (ctx.hasUI) ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
-				return;
-			}
-			pi.sendUserMessage(prompt, ctx.isIdle() ? undefined : { deliverAs: "followUp" });
+		subs: {
+			base: sub({
+				summary: "The changes against a branch: the default one when none is named",
+				params: { branch: { description: "The branch", optional: true, complete: branches } },
+				run: ({ params }, ctx) => review(pi, ctx, () => baseBranch(pi, ctx, params.branch)),
+			}),
+			commit: sub({
+				summary: "The changes of one commit",
+				params: { sha: { description: "The commit" } },
+				run: ({ params }, ctx) => review(pi, ctx, async () => ({ kind: "commit", sha: params.sha })),
+			}),
+		},
+		run: ({ params }, ctx) => {
+			const named = params.target;
+			return review(pi, ctx, async () => {
+				if (named === undefined) return pickTarget(pi, ctx);
+				return looksLikeSha(named) ? { kind: "commit", sha: named } : { kind: "base", branch: named };
+			});
 		},
 	});
 }
