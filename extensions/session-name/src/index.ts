@@ -26,7 +26,7 @@
  */
 
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { AutocompleteItem } from "@earendil-works/pi-tui";
+import { command, sub } from "@pi-extensions/command-kit";
 import {
 	BorderedLoader,
 	type ExtensionAPI,
@@ -38,7 +38,6 @@ import { type TitleOutcome, requestTitle } from "./naming.ts";
 import { buildNamingRequest, shortPromptTitle } from "./title.ts";
 
 const COMMAND = "session-name";
-const USAGE = "Usage: /session-name (name the session from its prompts) | /session-name off | on";
 /** How long session shutdown waits for a name that is nearly done before it cancels the request. */
 const SHUTDOWN_GRACE_MS = 5_000;
 /** How long cancelling may take before shutdown moves on. */
@@ -50,10 +49,6 @@ const SETTLE_MS = 500;
  */
 const HEAD_START_MS = 1_000;
 const CANCELLED: TitleOutcome = { ok: false, reason: "cancelled", error: "cancelled" };
-const SWITCHES: readonly AutocompleteItem[] = [
-	{ value: "off", label: "off", description: "No automatic naming until pi exits or reloads" },
-	{ value: "on", label: "on", description: "Name new sessions again" },
-];
 
 /**
  * `/session-name off`, until `/session-name on` or a reload.
@@ -282,24 +277,18 @@ export default function sessionNameExtension(pi: ExtensionAPI): void {
 		await Promise.race([flight.done, sleep(SETTLE_MS)]);
 	});
 
-	pi.registerCommand(COMMAND, {
-		description: "Name the session from its prompts so far (off | on: switch automatic naming)",
-		getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
-			const items = SWITCHES.filter((item) => item.value.startsWith(prefix));
-			return items.length > 0 ? items : null;
+	/** `/session-name off` and `/session-name on`. */
+	const switchAutomaticNaming = (naming: boolean, ctx: ExtensionCommandContext): void => {
+		autoNamingDisabled = !naming;
+		ctx.ui.notify(autoNamingDisabled ? "Automatic naming is off until pi exits or reloads" : "Automatic naming is on", "info");
+	};
+
+	command(pi, COMMAND, {
+		summary: "Name the session from its prompts so far",
+		subs: {
+			off: sub({ summary: "No automatic naming until pi exits or reloads", run: (_args, ctx) => switchAutomaticNaming(false, ctx) }),
+			on: sub({ summary: "Name new sessions again", run: (_args, ctx) => switchAutomaticNaming(true, ctx) }),
 		},
-		handler: async (args, ctx) => {
-			const arg = args.trim();
-			if (arg === "off" || arg === "on") {
-				autoNamingDisabled = arg === "off";
-				ctx.ui.notify(autoNamingDisabled ? "Automatic naming is off until pi exits or reloads" : "Automatic naming is on", "info");
-				return;
-			}
-			if (arg) {
-				ctx.ui.notify(USAGE, "error");
-				return;
-			}
-			await rename(ctx);
-		},
+		run: (_args, ctx) => rename(ctx),
 	});
 }

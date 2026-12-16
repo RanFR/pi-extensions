@@ -26,7 +26,10 @@
 /session-name          根据会话已有的用户提示词重新命名，替换现有名称
 /session-name off      关闭自动命名，直到 pi 退出或 /reload
 /session-name on       恢复自动命名
+/session-name help     显示完整帮助（--help、-h 同样可用）
 ```
+
+参数、帮助（`help` / `--help` / `-h`）与 Tab 补全遵循仓库统一的[命令规范](../../README.md#命令规范)。
 
 - 重新命名取当前分支上的用户提示词（最早在前，不看助手回复和工具结果），最多列前 20 条、每条 1000 字符；TUI 下显示可用中断键取消的 loader，RPC / print 模式直接执行。
 - `off` 是进程级开关：`/new`、`/resume`、`/fork` 之后仍然有效，`/reload` 或重启后恢复；要长期关闭请改 settings。

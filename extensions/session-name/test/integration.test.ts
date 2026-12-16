@@ -375,12 +375,13 @@ describe("pi host integration", () => {
 	it("/session-name completes its arguments and refuses an unknown one", async () => {
 		const { session } = await open();
 		const definition = session.extensionRunner.getCommand("session-name")!;
-		expect((await Promise.resolve(definition.getArgumentCompletions!("o")))?.map((item) => item.value)).toEqual(["off", "on"]);
+		// A completion is the whole line so far with the word added and a space behind it.
+		expect((await Promise.resolve(definition.getArgumentCompletions!("o")))?.map((item) => item.value)).toEqual(["off ", "on "]);
 		expect(await Promise.resolve(definition.getArgumentCompletions!("x"))).toBeNull();
 		uiCalls.length = 0;
 		await command({ session }, "rename everything");
 		expect(uiCalls.at(-1)?.type).toBe("error");
-		expect(uiCalls.at(-1)?.message).toContain("Usage: /session-name");
+		expect(uiCalls.at(-1)?.message).toContain('Unexpected argument "rename".\nUsage:\n  /session-name');
 	}, 20_000);
 
 	it("/session-name is cancelled where the host shows no loader, and the name stays", async () => {

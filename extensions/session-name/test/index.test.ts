@@ -7,7 +7,7 @@ import sessionNameExtension, { hasUserPrompt, readSettings, userPromptTexts } fr
 initTheme();
 
 const LONG_PROMPT = "I keep getting an error when I open the settings page, Firefox only. Find the cause, fix it, add a test.";
-const USAGE = "Usage: /session-name (name the session from its prompts) | /session-name off | on";
+const USAGE = "Usage:\n  /session-name\n  /session-name off\n  /session-name on";
 /** Of src/index.ts: the answer goes out first, the request for the name this much later. */
 const HEAD_START_MS = 1_000;
 /** The model call gives up after this long (src/naming.ts). */
@@ -101,7 +101,8 @@ function setup(options: HostOptions = {}) {
 	// The extension waits with timers (the head start, the grace at shutdown); the test turns the clock.
 	vi.useFakeTimers();
 	const handlers = new Map<string, (event: Event, ctx: ExtensionContext) => unknown>();
-	type Completions = (prefix: string) => Array<{ value: string }> | null;
+	type Completion = { value: string; label?: string; description?: string };
+	type Completions = (prefix: string) => Completion[] | Promise<Completion[]> | null;
 	const commands = new Map<string, { handler: CommandHandler; getArgumentCompletions?: Completions }>();
 	const names: string[] = options.named ? [options.named] : [];
 	const usage: unknown[] = [];
@@ -147,6 +148,8 @@ function setup(options: HostOptions = {}) {
 	const find = vi.fn((provider: string, id: string) => (provider === "test" && id === TITLER.id ? TITLER : undefined));
 	const ctx = {
 		mode: "tui",
+		// What pi sets for the terminal UI; without it a command reports on stderr instead.
+		hasUI: true,
 		model: options.model === null ? undefined : (options.model ?? MODEL),
 		modelRegistry: {
 			streamSimple: (
@@ -510,15 +513,19 @@ describe("automatic naming", () => {
 });
 
 describe("/session-name", () => {
-	it("completes its switches, and refuses an argument it does not know", async () => {
+	it("completes its subcommands, and refuses an argument it does not know", async () => {
 		const host = setup();
-		const completions = host.commands.get("session-name")!.getArgumentCompletions!;
-		expect(completions("")?.map((item) => item.value)).toEqual(["off", "on"]);
-		expect(completions("of")).toEqual([expect.objectContaining({ value: "off" })]);
-		expect(completions("x")).toBeNull();
+		const completions = async (typed: string) => await host.commands.get("session-name")!.getArgumentCompletions!(typed);
+		// A completion is what replaces everything typed so far: the word, a space behind it.
+		expect((await completions(""))?.map((item) => item.value)).toEqual(["off ", "on ", "help "]);
+		expect(await completions("o")).toEqual([
+			{ value: "off ", label: "off", description: "No automatic naming until pi exits or reloads" },
+			{ value: "on ", label: "on", description: "Name new sessions again" },
+		]);
+		expect(await completions("x")).toBeNull();
 
 		await host.run("everything");
-		expect(host.notify).toHaveBeenCalledWith(USAGE, "error");
+		expect(host.notify).toHaveBeenCalledWith(`Unexpected argument "everything".\n${USAGE}`, "error");
 		expect(host.requests).toEqual([]);
 	});
 
