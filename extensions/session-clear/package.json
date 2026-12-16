@@ -1,10 +1,13 @@
 {
 	"name": "session-clear",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"description": "命令 /clear：清空当前会话的对话与上下文，保留会话文件、ID 与名称；旧对话留在会话树里，可用 /tree 找回",
 	"license": "MIT",
+	"dependencies": {
+		"@pi-extensions/command-kit": "0.1.0"
+	},
 	"peerDependencies": {
 		"@earendil-works/pi-coding-agent": "*",
 		"@earendil-works/pi-tui": "*"

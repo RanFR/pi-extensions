@@ -41,7 +41,9 @@
 /clear --purge    彻底删除整个会话，新开一个继承名称的会话
 ```
 
-- `--purge` 之外的参数都提示用法。
+参数、帮助（`help` / `--help` / `-h`）与 Tab 补全遵循仓库统一的[命令规范](../../README.md#命令规范)。
+
+- `--purge` 之外的参数都会被拒绝，并显示用法；`/clear help`（或 `--help`）查看完整说明。
 - 当前分支上没有用户或助手消息时提示 `Session is already empty`，不做任何事。
 - 回答生成到一半执行：先中断再清空。TUI 下为这一轮排队的消息会被放回编辑器；RPC / print 模式没有编辑器，它们仍在队列里，提示会注明 `Queued messages are still pending`。
 - 另一个扩展在 `session_before_tree` 里取消导航时提示 `Clear cancelled`，不追加任何条目。

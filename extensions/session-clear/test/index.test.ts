@@ -4,7 +4,8 @@ import sessionClearExtension from "../src/index.ts";
 import { CLEAR_ENTRY_TYPE } from "../src/marker.ts";
 import * as purgeModule from "../src/purge.ts";
 
-const USAGE = "Usage: /clear [--purge]";
+const USAGE = "Usage:\n  /clear [--purge]";
+const refuses = (argument: string) => ({ message: `Unexpected argument "${argument}".\n${USAGE}`, type: "error" });
 const CLEARED = "Session cleared. The earlier conversation stays in this session: /tree goes back to it";
 const QUEUED = `${CLEARED}. Queued messages are still pending and go out with the next prompt`;
 /** Of src/index.ts. */
@@ -330,9 +331,7 @@ describe("registration", () => {
 	it("registers /clear with a renderer for its marker, and nothing else", () => {
 		const host = setup();
 		expect([...host.commands.keys()]).toEqual(["clear"]);
-		expect(host.commands.get("clear")?.description).toBe(
-			"Clear the conversation, keeping this session and its name; --purge deletes it for good",
-		);
+		expect(host.commands.get("clear")?.description).toBe("[--purge] — Empty the conversation; the session and its name stay");
 		expect([...host.renderers.keys()]).toEqual([CLEAR_ENTRY_TYPE]);
 	});
 });
@@ -413,7 +412,7 @@ describe("/clear", () => {
 	it("refuses arguments", async () => {
 		const host = setup();
 		await host.run("everything");
-		expect(host.notices).toEqual([{ message: USAGE, type: "error" }]);
+		expect(host.notices).toEqual([refuses("everything")]);
 		expect(host.calls).toEqual(["notify:error"]);
 	});
 });
@@ -529,17 +528,21 @@ describe("/clear --purge", () => {
 	it("is the one argument /clear takes, and the editor completes it", async () => {
 		const host = setup({ file: OLD_FILE });
 		const definition = host.commands.get("clear")!;
-		expect((await Promise.resolve(definition.getArgumentCompletions!("--p")))?.map((item) => item.value)).toEqual(["--purge"]);
-		expect(await Promise.resolve(definition.getArgumentCompletions!(""))).toHaveLength(1);
-		expect(await Promise.resolve(definition.getArgumentCompletions!("x"))).toBeNull();
+		// A completion is what replaces everything typed so far: the flag, a space behind it.
+		expect((await Promise.resolve(definition.getArgumentCompletions!("--p")))?.map((item) => item.value)).toEqual(["--purge "]);
+		expect(await Promise.resolve(definition.getArgumentCompletions!("--purge extra"))).toBeNull();
 
 		await host.run("--purge");
 		expect(host.newSession).toHaveBeenCalledTimes(1);
-		for (const args of ["--purge extra", "purge", "--PURGE"]) {
+		for (const [args, notice] of [
+			["--purge extra", refuses("extra")],
+			["purge", refuses("purge")],
+			["--PURGE", { message: `Unknown option "--PURGE".\n${USAGE}`, type: "error" }],
+		] as const) {
 			// A fresh host each time: the one above belongs to a session that was replaced.
 			const refused = setup({ file: OLD_FILE });
 			await refused.run(args);
-			expect(refused.notices, JSON.stringify(args)).toEqual([{ message: USAGE, type: "error" }]);
+			expect(refused.notices, JSON.stringify(args)).toEqual([notice]);
 			expect(refused.newSession, JSON.stringify(args)).not.toHaveBeenCalled();
 		}
 	});

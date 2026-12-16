@@ -658,7 +658,7 @@ describe("pi host integration", () => {
 		const before = target.sessionManager.getEntries();
 		uiCalls.length = 0;
 		await command(target, "everything");
-		expect(uiCalls).toEqual([{ message: "Usage: /clear [--purge]", type: "error" }]);
+		expect(uiCalls).toEqual([{ message: 'Unexpected argument "everything".\nUsage:\n  /clear [--purge]', type: "error" }]);
 		expect(target.sessionManager.getEntries()).toEqual(before);
 		expect(existsSync(target.sessionManager.getSessionFile()!), "the session file is still there").toBe(true);
 	}, 20_000);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionHeader } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type DiscardResult, discardSessionFile, keepName, PURGE_FLAG, purgedSessionLines } from "../src/purge.ts";
+import { type DiscardResult, discardSessionFile, keepName, purgedSessionLines } from "../src/purge.ts";
 
 const HEADER: SessionHeader = {
 	type: "session",
@@ -31,10 +31,6 @@ const linesOf = (content: string) =>
 		.map((line) => JSON.parse(line) as Record<string, unknown>);
 
 describe("the file a purged session starts from", () => {
-	it("is asked for by --purge", () => {
-		expect(PURGE_FLAG).toBe("--purge");
-	});
-
 	it("is the header alone for a session without a name", () => {
 		const content = purgedSessionLines(HEADER);
 		expect(content.endsWith("\n")).toBe(true);

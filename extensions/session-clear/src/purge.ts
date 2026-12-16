@@ -19,9 +19,6 @@ import { dirname } from "node:path";
 import { promisify } from "node:util";
 import type { SessionHeader, SessionInfoEntry, SessionManager } from "@earendil-works/pi-coding-agent";
 
-/** The argument that makes `/clear` delete the conversation instead of keeping it on a branch. */
-export const PURGE_FLAG = "--purge";
-
 /** How long the `trash` command may take before the file is deleted without it. */
 const TRASH_TIMEOUT_MS = 10_000;
 

@@ -35,19 +35,12 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import type { AutocompleteItem } from "@earendil-works/pi-tui";
+import { command } from "@pi-extensions/command-kit";
 import { CLEAR_ENTRY_TYPE, type ClearMarker, countConversationMessages, renderClearEntry } from "./marker.ts";
-import { type DiscardResult, discardSessionFile, keepName, PURGE_FLAG } from "./purge.ts";
+import { type DiscardResult, discardSessionFile, keepName } from "./purge.ts";
 
 type ThinkingLevel = NonNullable<ExtensionCommandContext["thinkingLevel"]>;
 
-const COMMAND = "clear";
-const USAGE = "Usage: /clear [--purge]";
-const PURGE_ITEM: AutocompleteItem = {
-	value: PURGE_FLAG,
-	label: PURGE_FLAG,
-	description: "Delete every message and branch of this session for good, keeping only its name",
-};
 /**
  * pi's DEFAULT_THINKING_LEVEL (core/defaults.ts), which the package does not export: the level a
  * session starts with when neither its branch nor the settings name one. The integration test
@@ -256,17 +249,9 @@ async function purge(ctx: ExtensionCommandContext): Promise<void> {
 export default function sessionClearExtension(pi: ExtensionAPI): void {
 	pi.registerEntryRenderer(CLEAR_ENTRY_TYPE, renderClearEntry);
 
-	pi.registerCommand(COMMAND, {
-		description: "Clear the conversation, keeping this session and its name; --purge deletes it for good",
-		getArgumentCompletions: (prefix: string) => (PURGE_FLAG.startsWith(prefix) ? [PURGE_ITEM] : null),
-		handler: async (args, ctx) => {
-			const arg = args.trim();
-			if (arg === PURGE_FLAG) return purge(ctx);
-			if (arg) {
-				ctx.ui.notify(USAGE, "error");
-				return;
-			}
-			await clear(pi, ctx);
-		},
+	command(pi, "clear", {
+		summary: "Empty the conversation; the session and its name stay",
+		flags: { purge: "Delete every message and branch for good; a new session starts with the name" },
+		run: ({ flags }, ctx) => (flags.purge ? purge(ctx) : clear(pi, ctx)),
 	});
 }
