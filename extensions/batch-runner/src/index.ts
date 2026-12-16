@@ -25,22 +25,17 @@ import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { debug } from "./debug.ts";
 import { startBatch, createStopHandle, type StartPoint, type StopHandle } from "./executor.ts";
-import { ManifestParseError, parseManifest, tokenizeArgs } from "./parser.ts";
+import { command, files, sub, wholeNumber } from "@pi-extensions/command-kit";
+import { ManifestParseError, parseManifest } from "./parser.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";
 import { retriesFromSettings } from "./settings.ts";
-import type { BatchContext, BatchLeg, BatchState, BatchTask, EngineDeps, SettledBus, TaskRecord } from "./types.ts";
+import type { BatchContext, BatchLeg, BatchState, BatchTask, EngineDeps, OnExhaust, SettledBus, TaskRecord } from "./types.ts";
 import { DEFAULT_ON_EXHAUST } from "./types.ts";
 
-// User-facing strings (usage, notifications, dialogs) are in English, like those
-// of the other extensions. Manifest content (titles, prompts) is whatever the
-// user wrote and is passed through untouched.
-const USAGE = [
-	"Usage:",
-	"  /batch <manifest> [--dry-run] [--start N] [--retries N] [--on-exhaust pause|skip|abort]",
-	"  /batch stop [--now]    stop after the current task / abort it and stop at once",
-	"  /batch status          show the progress of the batch",
-].join("\n");
+// User-facing strings (notifications, dialogs) are in English, like those of the
+// other extensions. Manifest content (titles, prompts) is whatever the user wrote
+// and is passed through untouched.
 
 /**
  * Module-level "wiring" state.
@@ -139,14 +134,6 @@ function adaptEntry(entry: SessionEntry): ReturnType<BatchContext["sessionManage
 	return { type: entry.type };
 }
 
-/**
- * The whole number `value` names, or undefined when it is anything but a run of
- * digits. `parseInt` accepted `1.5` as 1 and started the batch at the wrong task.
- */
-function wholeNumber(value: string): number | undefined {
-	return /^\d+$/.test(value) ? Number(value) : undefined;
-}
-
 export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// agent_settled event bridge: re-register the handler on the current runner
 	// at every factory execution (the old Extension object is discarded along
@@ -164,75 +151,47 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		},
 	};
 
-	pi.registerCommand("batch", {
-		description: "Run prompt tasks from a manifest sequentially (stop, status: control a run)",
-		getArgumentCompletions: (prefix) => {
-			// Note: pi 1.9.1's getArgumentCompletions(prefix) still provides no
-			// session context, so the listing can only use process.cwd() (in the
-			// rare case where the session cwd differs from the extension process
-			// cwd, completions may not match — an upstream API limitation).
-			const raw = prefix.trim();
-			const openedQuote = raw.startsWith('"');
-			const p = openedQuote ? raw.slice(1) : raw;
-			const items: { value: string; label: string; description?: string }[] = [];
-			if ("stop".startsWith(p)) items.push({ value: "stop", label: "stop", description: "Stop the running batch" });
-			if ("status".startsWith(p)) items.push({ value: "status", label: "status", description: "Show the progress of the batch" });
-			try {
-				for (const entry of fs.readdirSync(process.cwd(), { withFileTypes: true })) {
-					if (!entry.isFile() || !/\.(md|txt)$/i.test(entry.name)) continue;
-					if (p && !entry.name.startsWith(p)) continue;
-					// pi inserts command-argument completions verbatim from `value`
-					// (no automatic quoting): file names containing spaces must carry
-					// their own double quotes, or tokenizeArgs splits them into
-					// multiple tokens; when the user already typed an opening quote,
-					// close it too (same semantics as pi's built-in file completion).
-					const value = openedQuote || /\s/.test(entry.name) ? `"${entry.name}"` : entry.name;
-					items.push({ value, label: entry.name });
-				}
-			} catch {
-				// Unreadable directory: only complete the subcommands.
-			}
-			return items.length > 0 ? items : null;
+	// pi's completion has no session context, so the manifest completes with the files
+	// of the working directory of the process; where the session's differs, they may
+	// not match.
+	const manifests = () => files(() => process.cwd(), { extensions: [".md", ".txt"] });
+
+	command(pi, "batch", {
+		summary: "Run the prompt tasks of a manifest one after another",
+		params: { manifest: { description: "The file that lists the tasks; in quotes when its name has spaces", complete: manifests() } },
+		flags: {
+			dryRun: "List the tasks and run none of them",
+			start: { description: "Begin with task N", placeholder: "N", parse: wholeNumber(1) },
+			retries: {
+				description: "How often a failed task is tried again; pi's retry.maxRetries when left out",
+				placeholder: "N",
+				parse: wholeNumber(0),
+			},
+			onExhaust: { description: "What happens once the retries of a task are used up", choices: ["pause", "skip", "abort"] },
 		},
-		handler: async (args, ctx) => {
+		needsUI: "tui",
+		details: ["Only in the interactive terminal."],
+		subs: {
+			stop: sub({
+				summary: "End the running batch",
+				flags: { now: "Abort the task in progress and stop at once" },
+				run: ({ flags }, ctx) => stopBatch(ctx, flags.now),
+			}),
+			status: sub({ summary: "Show the progress of the batch", run: (_args, ctx) => showStatus(ctx) }),
+		},
+		run: async ({ params, flags }, ctx) => {
 			try {
-				await dispatch(args, ctx);
+				await startBatchCommand(
+					params.manifest,
+					{ dryRun: flags.dryRun, startAt: flags.start, retries: flags.retries, onExhaust: flags.onExhaust as OnExhaust | undefined },
+					ctx,
+					retriesFromSettings(pi.getSettings().retry),
+				);
 			} catch (e) {
 				ctx.ui.notify(`/batch failed: ${e instanceof Error ? e.message : String(e)}`, "error");
 			}
 		},
 	});
-
-	// ------------------------------------------------------------------
-	// Command dispatch
-	// ------------------------------------------------------------------
-
-	async function dispatch(rawArgs: string, ctx: ExtensionCommandContext): Promise<void> {
-		debug(`[cmd] dispatch args=${JSON.stringify(rawArgs)} mode=${ctx.mode} activeBatch=${activeBatch ? "yes" : "null"}`);
-		// tokenizeArgs also strips pi's `@` file-mention prefix: the editor inserts
-		// completions as `@path`, and the core hands command args over verbatim
-		// (nothing expands `@` on the command path), so `/batch @list.md` must
-		// resolve like `/batch list.md`.
-		const tokens = tokenizeArgs(rawArgs.trim());
-		if (tokens.length === 0) {
-			ctx.ui.notify(USAGE, "info");
-			return;
-		}
-
-		const head = tokens[0]!;
-		if (head === "stop") {
-			await stopBatch(ctx, tokens.includes("--now"));
-			return;
-		}
-		if (head === "status") {
-			showStatus(ctx);
-			return;
-		}
-		// The settings are read here, on the pi facade of the factory run that
-		// registered this handler: it is the current one while a command runs,
-		// whereas the facade goes stale once the batch replaces the session.
-		await startBatchCommand(tokens, ctx, retriesFromSettings(pi.getSettings().retry));
-	}
 
 	// ------------------------------------------------------------------
 	// /batch stop
@@ -307,14 +266,17 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// /batch <manifest> [options]
 	// ------------------------------------------------------------------
 
-	async function startBatchCommand(tokens: string[], ctx: ExtensionCommandContext, defaultRetries: number): Promise<void> {
+	/** What the command line asked for; what it left out takes a default. */
+	interface StartOptions {
+		dryRun: boolean;
+		startAt?: number;
+		retries?: number;
+		onExhaust?: OnExhaust;
+	}
+
+	async function startBatchCommand(fileArg: string, asked: StartOptions, ctx: ExtensionCommandContext, defaultRetries: number): Promise<void> {
+		debug(`[cmd] start manifest=${JSON.stringify(fileArg)} mode=${ctx.mode} activeBatch=${activeBatch ? "yes" : "null"}`);
 		// Pre-flight checks.
-		if (ctx.mode !== "tui") {
-			const msg = "/batch needs the interactive TUI mode (print/rpc/json modes have no interactive UI)";
-			ctx.ui.notify(msg, "error"); // Modes with a UI (rpc) go through notify.
-			if (!ctx.hasUI) console.error(msg); // notify is a no-op in print/json; fall back to stderr.
-			return;
-		}
 		if (activeBatch) {
 			ctx.ui.notify("A batch is already running: see /batch status, and stop it with /batch stop [--now] before starting another", "error");
 			return;
@@ -324,64 +286,19 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			return;
 		}
 
-		// Option parsing. Precedence for the retry count, highest first: an explicit
-		// --retries on this command line; the value saved in the progress file when
-		// resuming (see the resume branch below); the default from pi's settings
-		// for a new batch. Only options passed on this command line override the
-		// progress file's saved values.
-		const config = { retries: defaultRetries, onExhaust: DEFAULT_ON_EXHAUST, startAt: 1, dryRun: false };
-		let retriesExplicit = false;
-		let onExhaustExplicit = false;
-		let startExplicit = false;
-		let fileArg: string | undefined;
-		for (let k = 0; k < tokens.length; k++) {
-			const tok = tokens[k]!;
-			if (tok === "--dry-run") {
-				config.dryRun = true;
-			} else if (tok === "--start" || tok === "--retries" || tok === "--on-exhaust") {
-				const value = tokens[++k];
-				if (value === undefined) {
-					ctx.ui.notify(`${tok} needs a value\n${USAGE}`, "error");
-					return;
-				}
-				if (tok === "--start") {
-					const n = wholeNumber(value);
-					if (n === undefined || n < 1) {
-						ctx.ui.notify(`--start needs a whole number ≥ 1, got: ${value}`, "error");
-						return;
-					}
-					config.startAt = n;
-					startExplicit = true;
-				} else if (tok === "--retries") {
-					const n = wholeNumber(value);
-					if (n === undefined) {
-						ctx.ui.notify(`--retries needs a whole number ≥ 0, got: ${value}`, "error");
-						return;
-					}
-					config.retries = n;
-					retriesExplicit = true;
-				} else {
-					if (value !== "pause" && value !== "skip" && value !== "abort") {
-						ctx.ui.notify(`--on-exhaust takes pause, skip or abort only, got: ${value}`, "error");
-						return;
-					}
-					config.onExhaust = value;
-					onExhaustExplicit = true;
-				}
-			} else if (tok.startsWith("--")) {
-				ctx.ui.notify(`Unknown option: ${tok}\n${USAGE}`, "error");
-				return;
-			} else if (fileArg === undefined) {
-				fileArg = tok;
-			} else {
-				ctx.ui.notify(`Unexpected argument: ${tok} (quote a path that contains spaces)\n${USAGE}`, "error");
-				return;
-			}
-		}
-		if (!fileArg) {
-			ctx.ui.notify(`Missing the manifest file\n${USAGE}`, "error");
-			return;
-		}
+		// Precedence for the retry count, highest first: an explicit --retries on this
+		// command line; the value saved in the progress file when resuming (see the
+		// resume branch below); the default from pi's settings for a new batch. Only
+		// options passed on this command line override the progress file's saved values.
+		const config = {
+			retries: asked.retries ?? defaultRetries,
+			onExhaust: asked.onExhaust ?? DEFAULT_ON_EXHAUST,
+			startAt: asked.startAt ?? 1,
+			dryRun: asked.dryRun,
+		};
+		const retriesExplicit = asked.retries !== undefined;
+		const onExhaustExplicit = asked.onExhaust !== undefined;
+		const startExplicit = asked.startAt !== undefined;
 
 		// Read the manifest.
 		const listFile = path.resolve(ctx.cwd, fileArg);

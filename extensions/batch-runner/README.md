@@ -59,7 +59,7 @@ tar -xzf pi-extensions-<版本>.tar.gz -C ~/.pi/agent/extensions
 cd pi-extensions && npm install && npm run link
 ```
 
-运行时零外部依赖（仅 Node 内置模块），包内不带任何 npm 包。重启 pi 后，`/batch` 命令即可使用。
+没有第三方运行时依赖，只用本仓库的 `@pi-extensions/command-kit`（命令定义），它随扩展一起进离线包。重启 pi 后，`/batch` 命令即可使用。
 
 ### 编写第一个清单
 
@@ -99,9 +99,10 @@ cd pi-extensions && npm install && npm run link
 /batch stop                            温和停止：当前任务自然结束后停止，不再推进
 /batch stop --now                      立即中止当前任务并停止整批
 /batch status                          查看当前/最近批次的进度与各任务状态
+/batch help                            显示完整帮助（--help、-h 同样可用）
 ```
 
-用法提示、通知、对话框和汇总报告都是英文，与其他扩展一致；清单里的标题和提示词原样传递，用什么语言写都行。
+用法提示、通知、对话框和汇总报告都是英文，与其他扩展一致；清单里的标题和提示词原样传递，用什么语言写都行。写错参数时提示原因和用法摘要，什么都没写则提示缺少 `<清单文件>`。参数、帮助（`help` / `--help` / `-h`）与 Tab 补全遵循仓库统一的[命令规范](../../README.md#命令规范)。
 
 ### 选项
 
@@ -207,15 +208,15 @@ npm run format     # Prettier（format:check 仅校验）
 npm run pack       # 打包全部扩展的离线分发包到 dist/
 ```
 
-运行时零外部依赖（仅 Node 内置模块）；`@earendil-works/pi-coding-agent` 以 `peerDependencies`（范围 `*`）声明，类型来自仓库根的 devDependency。`src/` 下除入口 `index.ts` 外的模块不依赖 pi 的类型（单元测试用手写 fake 驱动引擎），pi 的真实类型只在入口做结构化适配。
+没有第三方运行时依赖，只有本仓库的 `@pi-extensions/command-kit`（精确版本写在 `dependencies`）；`@earendil-works/pi-coding-agent` 以 `peerDependencies`（范围 `*`）声明，类型来自仓库根的 devDependency。`src/` 下除入口 `index.ts` 外的模块不依赖 pi 的类型（单元测试用手写 fake 驱动引擎），pi 的真实类型只在入口做结构化适配。
 
 ### 目录结构
 
 ```
-src/index.ts        扩展入口：命令注册、参数处理、类型适配、事件桥、stop/status 子命令
+src/index.ts        扩展入口：命令定义（command-kit）、启动前检查、类型适配、事件桥、stop/status 子命令
 src/types.ts        类型与常量（BatchTask / BatchState / 引擎窄接口 / 可注入依赖）
 src/debug.ts        诊断日志（PI_BATCH_DEBUG）
-src/parser.ts       清单解析 + 参数 tokenize
+src/parser.ts       清单解析
 src/executor.ts     执行引擎（重试、会话边界闭包链、断点起点、汇总收尾）
 src/progress.ts     progress / report 文件读写与 done 改名
 src/report.ts       状态栏 / widget / report.md 渲染

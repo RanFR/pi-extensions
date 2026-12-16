@@ -50,9 +50,11 @@ interface SessionState {
 	sends: string[];
 }
 
+type Completion = { value: string; label: string; description?: string };
+
 interface CommandLike {
 	description?: string;
-	getArgumentCompletions?: (prefix: string) => Array<{ value: string; label: string; description?: string }> | null;
+	getArgumentCompletions?: (prefix: string) => Completion[] | Promise<Completion[]> | null;
 	handler: (args: string, ctx: unknown) => Promise<void>;
 }
 
@@ -290,21 +292,22 @@ afterEach(() => {
 // ============================================================================
 
 describe("command layer: routing and no-batch guards", () => {
-	it("empty args → usage (info)", async () => {
+	it("empty args → what is missing, above the usage (error)", async () => {
 		const { world, cmd, ctx } = await setup();
 		await cmd.handler("", ctx);
-		expect(lastNotify(world).type).toBe("info");
-		expect(lastNotify(world).message).toContain("Usage:");
-		expect(lastNotify(world).message).toContain("--dry-run");
+		expect(lastNotify(world).type).toBe("error");
+		expect(lastNotify(world).message).toBe(
+			"Missing <manifest>.\nUsage:\n  /batch <manifest> [--dry-run] [--start N] [--retries N] [--on-exhaust pause|skip|abort]\n  /batch stop [--now]\n  /batch status",
+		);
 	});
 
 	it("diagnostics go through src/debug.ts with a [cmd] tag", async () => {
 		// Whether anything is written is src/debug.ts's decision (see debug.test.ts);
 		// this only pins that the command layer uses it instead of its own writer.
 		const { cmd, ctx } = await setup();
-		await cmd.handler("", ctx);
+		await cmd.handler("list.md --dry-run", ctx);
 		expect(vi.mocked(debug)).toHaveBeenCalledTimes(1);
-		expect(vi.mocked(debug)).toHaveBeenCalledWith('[cmd] dispatch args="" mode=tui activeBatch=null');
+		expect(vi.mocked(debug)).toHaveBeenCalledWith('[cmd] start manifest="list.md" mode=tui activeBatch=null');
 	});
 
 	it("stop (no running batch) → No batch is running", async () => {
@@ -360,24 +363,25 @@ describe("command layer: routing and no-batch guards", () => {
 
 describe("command layer: argument validation (zero side effects)", () => {
 	const cases: Array<[string, string]> = [
-		["list.md --foo", "Unknown option: --foo"],
-		["--dry-run", "Missing the manifest file"],
-		["list.md --start", "--start needs a value"],
-		["list.md --retries", "--retries needs a value"],
-		["list.md --on-exhaust", "--on-exhaust needs a value"],
-		["list.md --start 0", "--start needs a whole number ≥ 1"],
-		["list.md --start abc", "--start needs a whole number ≥ 1"],
-		["list.md --start -1", "--start needs a whole number ≥ 1"],
-		// Regression: parseInt used to turn these into 1 and start the batch there.
-		["list.md --start 1.5", "--start needs a whole number ≥ 1"],
-		["list.md --start +2", "--start needs a whole number ≥ 1"],
-		["list.md --start 1e1", "--start needs a whole number ≥ 1"],
-		["list.md --retries -1", "--retries needs a whole number ≥ 0"],
-		["list.md --retries abc", "--retries needs a whole number ≥ 0"],
-		["list.md --retries 2.9", "--retries needs a whole number ≥ 0"],
-		["list.md --retries 1e3", "--retries needs a whole number ≥ 0"],
-		["list.md --on-exhaust bang", "--on-exhaust takes pause, skip or abort only"],
-		["list.md extra.md", "Unexpected argument"],
+		// Regression: parseInt used to turn 1.5 into 1 and start the batch there.
+		["list.md --foo", 'Unknown option "--foo".'],
+		["--dry-run", "Missing <manifest>."],
+		["list.md --start", "Missing the value of --start."],
+		["list.md --retries", "Missing the value of --retries."],
+		["list.md --on-exhaust", "Missing the value of --on-exhaust."],
+		["list.md --start 0", "--start: it is below the minimum of 1."],
+		["list.md --start abc", '--start: "abc" is not a whole number.'],
+		["list.md --start -1", '--start: "-1" is not a whole number.'],
+		["list.md --start 1.5", '--start: "1.5" is not a whole number.'],
+		["list.md --start +2", '--start: "+2" is not a whole number.'],
+		["list.md --start 1e1", '--start: "1e1" is not a whole number.'],
+		["list.md --retries -1", '--retries: "-1" is not a whole number.'],
+		["list.md --retries abc", '--retries: "abc" is not a whole number.'],
+		["list.md --retries 2.9", '--retries: "2.9" is not a whole number.'],
+		["list.md --retries 1e3", '--retries: "1e3" is not a whole number.'],
+		["list.md --on-exhaust bang", '--on-exhaust takes pause, skip or abort; got "bang".'],
+		["list.md extra.md", 'Unexpected argument "extra.md".'],
+		["stop extra", 'Unexpected argument "extra".'],
 		["nope.md", "Manifest not found"],
 		["list.md --dry-run --start 5", "is beyond the"],
 	];
@@ -407,8 +411,7 @@ describe("command layer: argument validation (zero side effects)", () => {
 
 // pi's editor inserts file completions as `@path` / `@"path with spaces"` and
 // the core passes command args to extensions verbatim, so the raw args can
-// carry the `@`; the batch must resolve them like plain paths (regression
-// guard for the tokenizeArgs normalization).
+// carry the `@`; the batch must resolve them like plain paths.
 describe("command layer: pi @ file-mention compatibility", () => {
 	it("@list.md runs like a plain path", async () => {
 		const { world, cmd, ctx } = await setup();
@@ -449,22 +452,28 @@ describe("command layer: pi @ file-mention compatibility", () => {
 // ============================================================================
 
 describe("command layer: pre-flight rejections", () => {
-	it("print mode without UI → notify error + console.error", async () => {
+	it("print mode without UI → said on stderr: there is nothing to notify", async () => {
 		const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { world, cmd, ctx } = await setup({ mode: "print", hasUI: false });
 		await cmd.handler("list.md", ctx);
-		expect(lastNotify(world).type).toBe("error");
-		expect(lastNotify(world).message).toContain("TUI mode");
+		expect(world.notifies).toEqual([]);
 		expect(spy).toHaveBeenCalledTimes(1);
+		expect(spy).toHaveBeenCalledWith("/batch requires interactive mode");
 	});
 
-	it("rpc mode (with UI) → notify only, nothing on stderr", async () => {
+	it("rpc mode (with a UI, but no terminal) → notify only, nothing on stderr", async () => {
 		const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { world, cmd, ctx } = await setup({ mode: "rpc", hasUI: true });
 		await cmd.handler("list.md", ctx);
 		expect(lastNotify(world).type).toBe("error");
-		expect(lastNotify(world).message).toContain("TUI mode");
+		expect(lastNotify(world).message).toBe("/batch requires interactive mode");
 		expect(spy).not.toHaveBeenCalled();
+	});
+
+	it("stop and status need no terminal: they run wherever there is something to show", async () => {
+		const stopped = await setup({ mode: "rpc", hasUI: true });
+		await stopped.cmd.handler("stop", stopped.ctx);
+		expect(lastNotify(stopped.world).message).toBe("No batch is running");
 	});
 
 	it("agent busy (not idle) → refuses to start", async () => {
@@ -562,41 +571,72 @@ describe("command layer: dry-run preview", () => {
 // ============================================================================
 
 describe("command layer: tab completion", () => {
-	it("empty prefix: stop/status + .md/.txt files in tmp, other extensions excluded", async () => {
+	/** What the user picks from, as the lines pi would make of them. */
+	async function suggestions(cmd: CommandLike, typed: string): Promise<string[] | null> {
+		return (await cmd.getArgumentCompletions?.(typed))?.map((item) => item.value) ?? null;
+	}
+
+	it("a new word: the subcommands, help, the options, and the .md/.txt files of the directory; other files excluded", async () => {
 		const { world, cmd } = await setup();
 		fs.writeFileSync(path.join(world.tmp, "notes.txt"), "x", "utf-8");
 		fs.writeFileSync(path.join(world.tmp, "image.png"), "x", "utf-8");
 		const spy = vi.spyOn(process, "cwd").mockReturnValue(world.tmp);
-		const items = cmd.getArgumentCompletions!("") ?? [];
-		expect(items.map((i) => i.value).sort()).toEqual(["list.md", "notes.txt", "status", "stop"]);
+		expect(await suggestions(cmd, "")).toEqual([
+			"stop ",
+			"status ",
+			"help ",
+			"--dry-run ",
+			"--start ",
+			"--retries ",
+			"--on-exhaust ",
+			"list.md ",
+			"notes.txt ",
+		]);
 		spy.mockRestore();
 	});
 
 	it('"st" → only stop/status', async () => {
-		const { world, cmd } = await setup();
-		const spy = vi.spyOn(process, "cwd").mockReturnValue(world.tmp);
-		const items = cmd.getArgumentCompletions!("st") ?? [];
-		expect(items.map((i) => i.value)).toEqual(["stop", "status"]);
+		const { cmd } = await setup();
+		const spy = vi.spyOn(process, "cwd").mockReturnValue("/nonexistent-batch-runner-test");
+		expect(await suggestions(cmd, "st")).toEqual(["stop ", "status "]);
 		spy.mockRestore();
 	});
 
 	it('"zzz" → null (no candidates)', async () => {
 		const { cmd } = await setup();
 		const spy = vi.spyOn(process, "cwd").mockReturnValue("/nonexistent-batch-runner-test");
-		expect(cmd.getArgumentCompletions!("zzz")).toBeNull();
+		expect(await suggestions(cmd, "zzz")).toBeNull();
 		spy.mockRestore();
 	});
 
-	it("file names with spaces: completion value gets double quotes (matching tokenizeArgs); typed opening quote matches and closes", async () => {
+	it("the options after the manifest, each once, and the choices of --on-exhaust", async () => {
+		const { cmd } = await setup();
+		const spy = vi.spyOn(process, "cwd").mockReturnValue("/nonexistent-batch-runner-test");
+		expect(await suggestions(cmd, "list.md --st")).toEqual(["list.md --start "]);
+		expect(await suggestions(cmd, "list.md --dry-run -")).toEqual([
+			"list.md --dry-run --start ",
+			"list.md --dry-run --retries ",
+			"list.md --dry-run --on-exhaust ",
+			"list.md --dry-run --help ",
+			"list.md --dry-run -h ",
+		]);
+		expect(await suggestions(cmd, "list.md --on-exhaust ")).toEqual([
+			"list.md --on-exhaust pause ",
+			"list.md --on-exhaust skip ",
+			"list.md --on-exhaust abort ",
+		]);
+		expect(await suggestions(cmd, "stop --n")).toEqual(["stop --now "]);
+		spy.mockRestore();
+	});
+
+	it("a file name with spaces comes in quotes, and a typed opening quote is replaced with it", async () => {
 		const { world, cmd } = await setup();
 		fs.writeFileSync(path.join(world.tmp, "my tasks.md"), "x", "utf-8");
 		const spy = vi.spyOn(process, "cwd").mockReturnValue(world.tmp);
 
-		const items = cmd.getArgumentCompletions!("my") ?? [];
-		expect(items).toEqual([{ value: '"my tasks.md"', label: "my tasks.md" }]);
-
-		const quoted = cmd.getArgumentCompletions!('"my ta') ?? [];
-		expect(quoted.map((i) => i.value)).toEqual(['"my tasks.md"']);
+		expect(await suggestions(cmd, "my")).toEqual(['"my tasks.md" ']);
+		// The suggestion replaces everything typed so far, the opening quote included.
+		expect(await suggestions(cmd, '"my ta')).toEqual(['"my tasks.md" ']);
 		spy.mockRestore();
 	});
 });
