@@ -15,7 +15,7 @@
  */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -258,7 +258,9 @@ describe("npm run pack, end to end on a copy of this repository", () => {
 				const installed = dirname(require.resolve(`${name}/package.json`, { paths: [join(repoRoot, "extensions", folder)] }));
 				const inside = relative(join(repoRoot, "extensions", folder), installed);
 				const target = inside.startsWith("..") ? join(root, "node_modules", name) : join(root, "extensions", folder, inside);
-				cpSync(installed, target, { recursive: true });
+				// A package this repository develops itself (packages/) is a link in node_modules:
+				// its files are copied, since the copy has no packages/ for a link to point at.
+				cpSync(realpathSync(installed), target, { recursive: true, dereference: true });
 			}
 		}
 		return root;
