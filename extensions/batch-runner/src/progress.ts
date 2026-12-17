@@ -74,8 +74,3 @@ export function backupDoneProgress(listFile: string): void {
 export function writeReport(listFile: string, content: string): void {
 	fs.writeFileSync(reportPathFor(listFile), content, "utf-8");
 }
-
-// Historical note: the pendingName/session_start naming mechanism was replaced by writing the name directly via newSession({ setup }). The old
-// pi facade goes stale after a session replacement (a fatal error in practice),
-// and pi.setSessionName is unavailable inside session_start handlers, so the
-// file-based relay was dropped.

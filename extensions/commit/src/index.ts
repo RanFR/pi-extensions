@@ -209,7 +209,6 @@ async function reviewMessage(
 	}
 }
 
-/** The whole command: stage, generate, optionally review, commit, report. */
 /** The whole command: stage, generate, review when asked to, commit, report. `review` is what `/commit check` asks for; the rest of the line is for the model. */
 async function runCommit(
 	exec: ExecFn,

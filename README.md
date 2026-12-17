@@ -60,7 +60,7 @@
 
 ## 环境要求
 
-- Node.js ≥ 22.19.0（与 pi 1.9 一致）、npm
+- Node.js ≥ 22.19.0（与 pi 1.10 一致）、npm
 - 本机安装 pi（`pi --version` 为 1.10.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
 
 ## 开发

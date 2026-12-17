@@ -70,7 +70,7 @@ interface ActiveBatch {
 
 /**
  * Fresh context type received by session-switch callbacks
- * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2, 1.7.0, 1.8.0, 1.9.0 nor 1.9.1 package root
+ * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2, 1.7.0, 1.8.0, 1.9.0, 1.9.1 nor 1.10.0 package root
  * exports the type name, so it is derived structurally from newSession's
  * withSession callback signature.
  */

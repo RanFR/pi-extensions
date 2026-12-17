@@ -384,6 +384,15 @@ export class CronScheduler {
 		this.deliverInline(job);
 	}
 
+	/** Forgets a slash prompt that waits for the session to turn idle: its job is gone, disabled, or no longer this session's. */
+	private clearSlashDispatch(): void {
+		this.awaitingSlashTurn = false;
+		if (this.slashDispatchTimer) {
+			clearTimeout(this.slashDispatchTimer);
+			this.slashDispatchTimer = undefined;
+		}
+	}
+
 	/**
 	 * Hand an inline job's prompt to the main agent: a visible-only marker, then the
 	 * prompt itself. Returns immediately. In an idle session the two land back to back;
@@ -397,14 +406,6 @@ export class CronScheduler {
 	 * probe first and retry each second until pi can take it. A live agent run is fine:
 	 * pi queues the prompt as a follow-up, exactly as before.
 	 */
-	private clearSlashDispatch(): void {
-		this.awaitingSlashTurn = false;
-		if (this.slashDispatchTimer) {
-			clearTimeout(this.slashDispatchTimer);
-			this.slashDispatchTimer = undefined;
-		}
-	}
-
 	private deliverInline(job: CronJob): void {
 		try {
 			const isSlashCommand = job.prompt.startsWith("/");
