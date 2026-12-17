@@ -120,4 +120,15 @@ describe("pre-commit hook", () => {
 		rmSync(file);
 		expectStatus(commit(dir), 1);
 	});
+
+	it("passes a commit whose staged files have a space or a character outside ASCII in their names", () => {
+		// Regression: the hook split the names at whitespace and handed the tools git's octal
+		// escapes of the non-ASCII name; prettier and biome found no such file and refused the commit.
+		const dir = repository();
+		writeFileSync(join(dir, "with space.ts"), FORMATTED);
+		writeFileSync(join(dir, "中文.ts"), FORMATTED);
+		spawnSync("git", ["add", "with space.ts", "中文.ts"], { cwd: dir });
+		expectStatus(commit(dir), 0);
+		expect(spawnSync("git", ["log", "-1", "--format=%s"], { cwd: dir, encoding: "utf8" }).stdout.trim()).toBe("work");
+	});
 });

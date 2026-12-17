@@ -4,8 +4,15 @@
 # Enable once per clone:  git config core.hooksPath .githooks
 # Bypass for a single commit: git commit --no-verify
 
-staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.mjs' '*.json' '*.md' '*.yml' '*.yaml')
-[ -z "$staged" ] && exit 0
+# The staged files, each name ended by a NUL byte (`-z`): a name keeps its spaces and its
+# characters as they are, and comes without the quoting git puts on a name outside ASCII. A
+# newline-separated list, split at whitespace, handed the tools a name with a space as two names
+# and an escaped name as one that does not exist, and they refused a commit that was fine.
+staged() {
+	git diff --cached --name-only -z --diff-filter=ACMR -- '*.ts' '*.mjs' '*.json' '*.md' '*.yml' '*.yaml'
+}
+
+[ "$(staged | wc -c)" -eq 0 ] && exit 0
 
 # The checks below read the working tree. That is only the committed content when every
 # staged file is identical to its working copy: a file formatted after it was staged would
@@ -13,7 +20,7 @@ staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.mjs' '*.j
 # staging would fail a commit that is fine. So a difference is a reason to stop and say
 # why, never something to check around. (git lists a staged file that no longer exists
 # in the working tree here as well.)
-drifted=$(git diff --name-only -- $staged)
+drifted=$(staged | xargs -0 git diff --name-only --)
 if [ -n "$drifted" ]; then
 	echo "Pre-commit: staged files differ from their working copy, so checking them would not be checking the commit:" >&2
 	printf '%s\n' "$drifted" | sed 's/^/  /' >&2
@@ -23,16 +30,30 @@ fi
 
 status=0
 
-prettier_readable=$(printf '%s\n' $staged | grep -v -E '(^|/)(LICENSE|NOTICE)$' || true)
-if [ -n "$prettier_readable" ]; then
+# The names for a tool, NUL-terminated as well and handed over with `xargs -0`.
+names=$(mktemp) || exit 1
+trap 'rm -f "$names"' EXIT
+
+# Puts the staged names grep keeps in "$names"; the arguments are grep's. grep exiting on an
+# error stops the commit: a check that did not run must not pass for one that passed.
+keep() {
+	staged | grep -z "$@" > "$names"
+	code=$?
+	[ "$code" -le 1 ] && return 0
+	echo "Pre-commit: grep exited with $code while sorting the staged files, so they cannot be checked:" >&2
+	return 1
+}
+
+keep -v -E '(^|/)(LICENSE|NOTICE)$' || exit 1
+if [ -s "$names" ]; then
 	echo "Running Prettier check on staged files..."
-	npx --no-install prettier --check $prettier_readable || status=1
+	xargs -0 npx --no-install prettier --check < "$names" || status=1
 fi
 
-lintable=$(printf '%s\n' $staged | grep -E '\.(ts|mjs)$' || true)
-if [ -n "$lintable" ]; then
+keep -E '\.(ts|mjs)$' || exit 1
+if [ -s "$names" ]; then
 	echo "Running Biome lint on staged files..."
-	npx --no-install biome lint $lintable || status=1
+	xargs -0 npx --no-install biome lint < "$names" || status=1
 fi
 
 if [ "$status" -ne 0 ]; then
