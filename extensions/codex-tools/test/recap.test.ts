@@ -33,7 +33,10 @@ const BRANCH = [
 const SUMMARY = "正在把日志改成 JSON，logger.ts 已改。";
 const NEXT = "还差测试没补。";
 /** The model's answer as the command wants it. */
-const ANSWER = { content: [{ type: "text", text: JSON.stringify({ summary: SUMMARY, next_action: NEXT }) }] };
+const ANSWER = {
+	content: [{ type: "text", text: JSON.stringify({ summary: SUMMARY, next_action: NEXT }) }],
+	stopReason: "stop",
+};
 
 function setup(options: HostOptions = {}): Host {
 	const { pi, host } = createHost({ branch: BRANCH, model: { id: "fake-1" }, auth: true, complete: async () => ANSWER, ...options });
@@ -82,7 +85,7 @@ describe("/recap", () => {
 	});
 
 	it("shows whatever the model wrote when it is not the expected JSON", async () => {
-		const host = setup({ complete: async () => ({ content: [{ type: "text", text: "这次没有按格式回答。" }] }) });
+		const host = setup({ complete: async () => ({ content: [{ type: "text", text: "这次没有按格式回答。" }], stopReason: "stop" }) });
 		const { rendered, finish, run } = await openRecap(host);
 		expect(rendered).toContain("这次没有按格式回答。");
 		expect(rendered).not.toContain("Next action");
@@ -95,6 +98,26 @@ describe("/recap", () => {
 		await host.command.handler("", host.ctx);
 		expect(host.overlays).toEqual([]);
 		expect(lastNotice(host).message).toBe(`Recap: ${SUMMARY} | Next: ${NEXT}`);
+	});
+
+	it("reports why the model call failed, instead of blaming an empty recap", async () => {
+		// Regression: pi-ai answers a failed request with stopReason "error" and no text, which
+		// came out as "Could not generate a recap: empty recap".
+		const failed = setup({ complete: async () => ({ content: [], stopReason: "error", errorMessage: " 401 invalid api key " }) });
+		await failed.command.handler("", failed.ctx);
+		expect(failed.overlays).toEqual([]);
+		expect(lastNotice(failed)).toEqual({ message: "Could not generate a recap: 401 invalid api key", type: "error" });
+
+		const mute = setup({ complete: async () => ({ content: [], stopReason: "error" }) });
+		await mute.command.handler("", mute.ctx);
+		expect(lastNotice(mute).message).toBe("Could not generate a recap: the model stopped: error");
+	});
+
+	it("says the call was aborted, and opens nothing", async () => {
+		const host = setup({ complete: async () => ({ content: [], stopReason: "aborted" }) });
+		await host.command.handler("", host.ctx);
+		expect(host.overlays).toEqual([]);
+		expect(lastNotice(host)).toEqual({ message: "Recap cancelled", type: "info" });
 	});
 
 	it("refuses, without calling the model, when there is nothing to recap or no model to call", async () => {

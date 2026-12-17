@@ -2,7 +2,8 @@
  * `/recap` command: catch-up summary of the current conversation.
  *
  * One-off model call that returns a summary plus a suggested next action, without
- * touching the session context.
+ * touching the session context. pi-ai reports a failed or aborted call in the answer's
+ * `stopReason` rather than by rejecting: the command reports that reason, not an empty recap.
  *
  * Adapts material from OpenAI Codex (https://github.com/openai/codex), Apache-2.0.
  * See LICENSE and NOTICE in the extension root.
@@ -241,6 +242,15 @@ export function registerRecapCommand(pi: ExtensionAPI): void {
 						sessionId: uuidv7(),
 					},
 				);
+				// pi-ai answers a refused or failed request with stopReason "error" instead of rejecting:
+				// the text is empty then, and must not pass for a model that wrote nothing.
+				if (response.stopReason === "aborted") {
+					if (ctx.hasUI) ctx.ui.notify("Recap cancelled", "info");
+					return;
+				}
+				if (response.stopReason !== "stop") {
+					throw new Error(response.errorMessage?.trim() || `the model stopped: ${response.stopReason}`);
+				}
 				const raw = response.content
 					.filter((c): c is { type: "text"; text: string } => c.type === "text")
 					.map((c) => c.text)
