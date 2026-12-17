@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { description, help, usage, usageError } from "../src/help.ts";
+import { description, help, usageError } from "../src/help.ts";
 import { sub } from "../src/index.ts";
 import { compile } from "../src/model.ts";
 import { deriveHint, usageLines } from "../src/synopsis.ts";
@@ -106,7 +106,6 @@ describe("deriveHint", () => {
 
 describe("usage and usageError", () => {
 	it("puts the usage under its heading, and what is wrong above it", () => {
-		expect(usage(clear)).toBe("Usage:\n  /clear [--purge]");
 		expect(usageError(clear, 'Unexpected argument "later".')).toBe('Unexpected argument "later".\nUsage:\n  /clear [--purge]');
 	});
 });

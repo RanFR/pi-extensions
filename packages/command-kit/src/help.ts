@@ -8,7 +8,7 @@ import type { CommandModel } from "./model.ts";
 import { angle, usageLines } from "./synopsis.ts";
 
 /** The usage under its heading: what an error shows below what is wrong. */
-export function usage(command: CommandModel): string {
+function usage(command: CommandModel): string {
 	return ["Usage:", ...usageLines(command).map((line) => `  ${line}`)].join("\n");
 }
 

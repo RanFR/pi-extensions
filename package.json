@@ -19,6 +19,7 @@
 		"lint": "biome lint .",
 		"typecheck": "tsc --noEmit",
 		"knip": "knip",
+		"knip:prod": "knip --production --include exports,types,nsExports,nsTypes --no-exit-code",
 		"test": "vitest run",
 		"link": "node scripts/link.mjs",
 		"unlink": "node scripts/link.mjs --unlink",

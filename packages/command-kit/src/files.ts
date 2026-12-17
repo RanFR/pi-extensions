@@ -8,7 +8,7 @@ import { readdirSync } from "node:fs";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import type { Completer } from "./types.ts";
 
-export interface FileOptions {
+interface FileOptions {
 	/** The endings a file must have, dot included: ".md". Every file when left out. */
 	extensions?: readonly string[];
 }

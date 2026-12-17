@@ -1,6 +1,18 @@
 {
-	// Dead files, dependencies and exports fail `npm run check`. Entry points are the
-	// extension factories (the `pi.extensions` field of each package.json), the build
-	// scripts, the configuration, and every test.
+	// Dead files, dependencies and exports fail `npm run check`. Entry points are what pi loads
+	// (`src/index.ts` of every extension and package, the `pi.extensions` field of each package.json),
+	// the build scripts, the configuration, and every test. `npm run knip:prod` lists, without failing,
+	// the exports that only tests use.
 	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"workspaces": {
+		".": {
+			"entry": ["scripts/*.mjs", "test/**/*.test.ts"],
+		},
+		"extensions/*": {
+			"entry": ["src/index.ts", "test/**/*.test.ts"],
+		},
+		"packages/*": {
+			"entry": ["test/**/*.test.ts"],
+		},
+	},
 }
