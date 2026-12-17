@@ -1044,6 +1044,47 @@ describe("CronScheduler — stopped guard", () => {
 	});
 });
 
+describe("CronScheduler — what a tick's rejection does", () => {
+	beforeEach(() => {
+		mockRunSubagentOnce.mockReset();
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("is reported to the user, not left as an unhandled rejection, when the context went stale after start()", async () => {
+		// Regression: the interval, cron and one-shot callbacks dropped the promise of
+		// executeJob(). A context pi had replaced, or a store that could not be written, made it
+		// reject with nobody listening, and pi has no handler for that: the process went down.
+		const pi = makePi();
+		const ctx = makeCtx();
+		let stale = false;
+		ctx.sessionManager.getSessionId = () => {
+			if (stale) throw new Error("stale context: the session was replaced");
+			return "test-session";
+		};
+		const job = exampleJob({ type: "interval", schedule: "30s", intervalMs: 30_000 });
+		const storage = makeStorage([job]);
+		const scheduler = new CronScheduler(storage, pi, ctx);
+		const unhandled = vi.fn();
+		process.on("unhandledRejection", unhandled);
+
+		scheduler.start();
+		stale = true;
+		await vi.advanceTimersByTimeAsync(30_000);
+		scheduler.stop();
+		vi.useRealTimers();
+		// Node reports an unhandled rejection on a later turn of the event loop.
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		process.off("unhandledRejection", unhandled);
+
+		expect(unhandled).not.toHaveBeenCalled();
+		expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("stale context"), "error");
+		expect(pi.sendUserMessage).not.toHaveBeenCalled();
+	});
+});
+
 describe("CronScheduler — fresh snapshot execution", () => {
 	beforeEach(() => {
 		mockRunSubagentOnce.mockReset();

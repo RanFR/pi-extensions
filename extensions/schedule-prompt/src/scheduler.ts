@@ -287,7 +287,7 @@ export class CronScheduler {
 			if (job.type === "interval" && job.intervalMs) {
 				// Interval-based scheduling
 				const interval = setInterval(() => {
-					this.executeJob(job);
+					this.fire(job);
 				}, job.intervalMs);
 				this.timers.set(job.id, interval);
 			} else if (job.type === "once") {
@@ -296,7 +296,7 @@ export class CronScheduler {
 
 				if (delay > 0) {
 					this.armLater(job.id, delay, () => {
-						void this.executeJob(job);
+						this.fire(job);
 						// Auto-disable one-shot jobs after execution
 						this.storage.updateJob(job.id, { enabled: false });
 						this.emitChange({ type: "update", job: { ...job, enabled: false } });
@@ -317,7 +317,7 @@ export class CronScheduler {
 			} else {
 				// Standard cron expression
 				const cron = new Cron(job.schedule, () => {
-					this.executeJob(job);
+					this.fire(job);
 				});
 				this.jobs.set(job.id, cron);
 			}
@@ -372,6 +372,19 @@ export class CronScheduler {
 	 *  timer-based jobs and for jobs that are not scheduled. */
 	private cronNextRun(id: string): Date | null {
 		return this.jobs.get(id)?.nextRun() ?? null;
+	}
+
+	/**
+	 * Runs a job from a timer or a croner tick, and keeps a failure here. `executeJob()` rejects
+	 * on a context pi has replaced or a store that cannot be written; from a timer there is
+	 * nobody to report to, and an unhandled rejection takes the whole of pi down.
+	 */
+	private fire(job: CronJob): void {
+		this.executeJob(job).catch((error) => {
+			if (this.stopped) return;
+			this.notifyUser(`Failed to execute job ${job.id}: ${errMsg(error)}`, "error");
+			this.emitChange({ type: "error", jobId: job.id, error: errMsg(error) });
+		});
 	}
 
 	/**
