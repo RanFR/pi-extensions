@@ -76,6 +76,21 @@ describe("todo tool", () => {
 		expect(await list()).toBe("[x] #1: write tests");
 	});
 
+	it("replays past a result pi recorded without details, as it does for a call it refused or never ran", async () => {
+		// Regression: a call that failed validation, was blocked by a hook or was aborted before it
+		// ran is recorded with `details: {}` (pi's createErrorToolResult). Reading that as a snapshot
+		// threw, and nothing after it on the branch was replayed.
+		const { run, list, restore } = load();
+		const added = await run({ action: "add", text: "write tests" });
+		const refused = { content: [{ type: "text", text: "Error: id must be a number" }], details: {} } as unknown as ToolResult;
+		const toggled = await run({ action: "toggle", id: 1 });
+
+		await restore([added, refused]);
+		expect(await list()).toBe("[ ] #1: write tests");
+		await restore([added, refused, toggled]);
+		expect(await list()).toBe("[x] #1: write tests");
+	});
+
 	it("replaces the whole plan with `set`, renumbered from 1, and continues the ids after it", async () => {
 		const { run, list, restore } = load();
 		await run({ action: "add", text: "stale" });

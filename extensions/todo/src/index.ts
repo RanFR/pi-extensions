@@ -182,11 +182,14 @@ export default function (pi: ExtensionAPI) {
 			const msg = entry.message;
 			if (msg.role !== "toolResult" || msg.toolName !== "todo") continue;
 
-			const details = msg.details as TodoDetails | undefined;
-			if (details) {
+			// A call pi refused or never ran (a validation failure, a hook's block, an abort before the
+			// start) is recorded with `details: {}`: not a snapshot, so the list stays as the last real
+			// snapshot left it. renderResult guards against the same shape.
+			const details = msg.details as Partial<TodoDetails> | undefined;
+			if (details && Array.isArray(details.todos)) {
 				// Copies, for the same reason: the live list must not edit the stored snapshots.
 				todos = details.todos.map((todo) => ({ ...todo }));
-				nextId = details.nextId;
+				nextId = details.nextId ?? todos.length + 1;
 			}
 		}
 	};
