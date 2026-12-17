@@ -45,9 +45,10 @@ const MUST_BE_IGNORED = [
 	"npm-debug.log",
 	// The extensions' own state, written when pi runs inside this repository
 	".pi/schedule-prompts.json",
-	// What CronStorage writes first and renames over the store; a crash in between leaves it.
-	".pi/schedule-prompts.json.tmp",
 	".pi/schedule-prompts-settings.json",
+	// What schedule-prompt writes first and renames over either file; a crash in between leaves it.
+	".pi/schedule-prompts.json.tmp",
+	".pi/schedule-prompts-settings.json.tmp",
 	"extensions/batch-runner/examples/tasks.example.md.progress.json",
 	"extensions/batch-runner/examples/tasks.example.md.progress.json.done",
 	"extensions/batch-runner/examples/tasks.example.md.progress.json.done.2026-12-01T15-00-00-000Z.bak",
