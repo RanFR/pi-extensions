@@ -102,6 +102,17 @@ describe("complete: values", () => {
 	it("offers nothing for a value that is typed by hand", async () => {
 		expect(await suggestions(batch, "--start ")).toBeNull();
 	});
+
+	it("offers the choices of a parameter where the parameter stands", async () => {
+		const scoped = compile("scoped", {
+			summary: "Scoped",
+			params: { mode: { description: "The mode", choices: ["observe", "detailed"] } },
+			run,
+		});
+		expect(await suggestions(scoped, "")).toEqual(["help ", "observe ", "detailed "]);
+		expect(await suggestions(scoped, "d")).toEqual(["detailed "]);
+		expect(await suggestions(scoped, "x")).toBeNull();
+	});
 });
 
 describe("complete: files", () => {

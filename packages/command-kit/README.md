@@ -48,6 +48,8 @@ command(pi, "batch", {
 
 - 键用 camelCase（`onExhaust`），命令行上自动变成 kebab-case（`--on-exhaust`）；别名用 `aliases: ["-n"]`。
 - `run` 的参数类型由定义推断：开关是 `boolean`（缺省 `false`），带值选项是 `值 | undefined`，可选参数同样可能为 `undefined`，必填自由文本是 `string`。
+- 参数与带值选项都可以写 `choices: ["on", "off"]`：补全给出候选，其它值被拒绝，`run` 里收到的就是这些字面量的联合类型。
+- `parse` 要用固定签名的函数（`readDuration`、`wholeNumber(1)` 都可以）；泛型工厂产出的 `parse` 推断不出返回类型，读“几个词之一”请用 `choices`。
 - `parse` / `validate` 里抛 `UsageError`（或返回一条消息）即视为用法错误，统一显示为"原因 + Usage"。
 - `run` 里抛出的其他异常交给 pi 上报，与未使用本包时一致。
 - 子命令必须用 `sub(...)` 包起来，这样各自的 `run` 才有正确的类型。

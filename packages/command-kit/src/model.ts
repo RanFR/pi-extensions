@@ -20,6 +20,8 @@ export interface ParamModel {
 	required: boolean;
 	parse?: (raw: string) => unknown;
 	complete?: Completer;
+	/** The values accepted, as they are spelled on the command line. */
+	choices?: readonly string[];
 }
 
 /** A switch or an option as the parser reads it. */
@@ -156,6 +158,7 @@ function compileAction(word: string, where: string, spec: AnyActionSpec): Action
 			required: param.optional !== true,
 			parse: param.parse,
 			complete: param.complete,
+			choices: param.choices,
 		};
 	});
 

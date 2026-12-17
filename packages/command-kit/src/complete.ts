@@ -10,7 +10,7 @@
  */
 
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
-import { HELP_SPELLINGS, HELP_WORD, type ActionModel, type CommandModel, type FlagModel } from "./model.ts";
+import { HELP_SPELLINGS, HELP_WORD, type ActionModel, type CommandModel, type FlagModel, type ParamModel } from "./model.ts";
 import { tokenize, type Token } from "./tokenize.ts";
 import type { CompletionInput } from "./types.ts";
 
@@ -66,7 +66,8 @@ export async function complete(command: CommandModel, typed: string): Promise<Au
 			}
 		}
 		const param = action.params[filled];
-		if (param?.complete) items.push(...(await param.complete(input)));
+		// A completer of its own names what to offer; otherwise the choices do, and a parameter with neither offers nothing.
+		if (param) items.push(...(param.complete ? await param.complete(input) : choices(param, input.prefix)));
 	}
 	return items.length > 0 ? items.map(item) : null;
 }
@@ -107,7 +108,7 @@ function read(command: CommandModel, before: readonly Token[]): Position {
 	return { kind: "word", action, used, filled, first: before.length === 0, flagsEnded };
 }
 
-/** The choices of an option that start with the prefix. */
-function choices(flag: FlagModel, prefix: string): AutocompleteItem[] {
-	return (flag.choices ?? []).filter((choice) => choice.startsWith(prefix)).map((choice) => ({ value: choice, label: choice }));
+/** The choices of an option or a parameter that start with the prefix. */
+function choices(target: FlagModel | ParamModel, prefix: string): AutocompleteItem[] {
+	return (target.choices ?? []).filter((choice) => choice.startsWith(prefix)).map((choice) => ({ value: choice, label: choice }));
 }

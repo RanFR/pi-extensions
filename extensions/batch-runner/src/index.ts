@@ -183,7 +183,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			try {
 				await startBatchCommand(
 					params.manifest,
-					{ dryRun: flags.dryRun, startAt: flags.start, retries: flags.retries, onExhaust: flags.onExhaust as OnExhaust | undefined },
+					{ dryRun: flags.dryRun, startAt: flags.start, retries: flags.retries, onExhaust: flags.onExhaust },
 					ctx,
 					retriesFromSettings(pi.getSettings().retry),
 				);

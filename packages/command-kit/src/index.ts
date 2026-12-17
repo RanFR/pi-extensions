@@ -26,11 +26,18 @@ export { type Completer, UsageError } from "./types.ts";
 export { files } from "./files.ts";
 export { wholeNumber } from "./values.ts";
 
+const withoutArguments = new Set<string>();
+/**
+ * The commands defined with nothing to type after them, `/plan` and `/todos` among them. The
+ * repository's command contract reads the set instead of keeping a list of its own.
+ */
+export const argumentless: ReadonlySet<string> = withoutArguments;
+
 /**
  * A subcommand of a command, made on its own so that its `run` is typed by its own
  * definition: `subs: { stop: sub({ flags: { now: "…" }, run: ({ flags }) => … }) }`.
  */
-export function sub<F extends Flags = Flags, P extends Params = Params, R extends RestSpec | undefined = undefined>(
+export function sub<const F extends Flags = Flags, const P extends Params = Params, const R extends RestSpec | undefined = undefined>(
 	definition: ActionSpec<F, P, R>,
 ): Subcommand {
 	return { definition };
@@ -43,12 +50,15 @@ export function sub<F extends Flags = Flags, P extends Params = Params, R extend
  * What `run` throws is for pi to report, a {@link UsageError} aside: that is shown above the
  * usage lines, like input the parser refuses.
  */
-export function command<F extends Flags = Flags, P extends Params = Params, R extends RestSpec | undefined = undefined>(
+export function command<const F extends Flags = Flags, const P extends Params = Params, const R extends RestSpec | undefined = undefined>(
 	pi: Pick<ExtensionAPI, "registerCommand">,
 	name: string,
 	spec: CommandSpec<F, P, R>,
 ): void {
 	const model = compile(name, spec);
+	if (model.default.params.length === 0 && model.default.flags.length === 0 && model.default.rest === undefined && model.subs.length === 0) {
+		withoutArguments.add(name);
+	}
 	pi.registerCommand(name, {
 		description: description(model),
 		getArgumentCompletions: (typed) => complete(model, typed),

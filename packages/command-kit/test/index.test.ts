@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionCommandContext, RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { command, sub, UsageError, wholeNumber } from "../src/index.ts";
+import { argumentless, command, sub, UsageError, wholeNumber } from "../src/index.ts";
 
 type Options = Omit<RegisteredCommand, "name" | "sourceInfo">;
 interface Notice {
@@ -31,6 +31,15 @@ const CLEAR = { summary: "Empty the conversation", flags: { purge: "For good" } 
 const CLEAR_HELP = ["/clear — Empty the conversation", "", "Usage:", "  /clear [--purge]", "", "Options:", "  --purge  For good"].join("\n");
 
 describe("command", () => {
+	it("names the commands that take nothing, for the contract that checks them", () => {
+		const { pi } = host();
+		command(pi, "bare", { summary: "Toggles", run: () => {} });
+		command(pi, "flagged", { ...CLEAR, run: () => {} });
+		command(pi, "worded", { summary: "Takes a text", rest: { name: "text", description: "", optional: true }, run: () => {} });
+		command(pi, "with-sub", { summary: "s", subs: { go: sub({ run: () => {} }) }, run: () => {} });
+		expect(argumentless.has("bare")).toBe(true);
+		for (const name of ["flagged", "worded", "with-sub"]) expect(argumentless.has(name), name).toBe(false);
+	});
 	it("registers the command under its name, with the line of the / menu", () => {
 		const { pi, commands } = host();
 		command(pi, "clear", { ...CLEAR, run: () => {} });

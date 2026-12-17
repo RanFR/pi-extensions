@@ -27,7 +27,7 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { command, type Completer, sub, UsageError } from "@pi-extensions/command-kit";
+import { command, sub } from "@pi-extensions/command-kit";
 import { type CompactionEnd, CompactionMonitor } from "./monitor.ts";
 import { effectiveSettings, isOverridden, override, type ProgressSettings } from "./settings.ts";
 import { summarize } from "./takeover.ts";
@@ -172,11 +172,10 @@ export default function (pi: ExtensionAPI) {
 			mode: sub({
 				summary: "What the footer shows: observe, the time and the phase; detailed, also what the model writes",
 				params: {
-					value: { description: "observe or detailed", placeholder: "observe|detailed", parse: oneOf(MODES), complete: choices(MODES) },
+					value: { description: "observe or detailed", placeholder: "observe|detailed", choices: MODES },
 				},
 				run: ({ params }, ctx) => {
-					// The kit hands a parameter back as a string; reading it once more with its parser gives it its type.
-					const mode = oneOf(MODES)(params.value);
+					const mode = params.value;
 					override({ mode });
 					const shows = mode === "detailed" ? "what the model writes, as it writes it" : "the time and the phase";
 					tell(ctx, `Compactions show ${shows} from the next one on, until pi exits or is reloaded`);
@@ -184,7 +183,7 @@ export default function (pi: ExtensionAPI) {
 			}),
 			thinking: sub({
 				summary: "Make the summary at the thinking level of the session, or without thinking",
-				params: { value: { description: "on or off", placeholder: "on|off", parse: oneOf(ON_OFF), complete: choices(ON_OFF) } },
+				params: { value: { description: "on or off", placeholder: "on|off", choices: ON_OFF } },
 				run: ({ params }, ctx) => {
 					const on = params.value === "on";
 					override({ summaryThinking: on });
@@ -199,7 +198,7 @@ export default function (pi: ExtensionAPI) {
 			warming: sub({
 				summary: "Hold cache refreshes back while pi compacts, or let them run",
 				params: {
-					value: { description: "stop or allow", placeholder: "stop|allow", parse: oneOf(STOP_ALLOW), complete: choices(STOP_ALLOW) },
+					value: { description: "stop or allow", placeholder: "stop|allow", choices: STOP_ALLOW },
 				},
 				run: ({ params }, ctx) => {
 					const stop = params.value === "stop";
@@ -224,20 +223,6 @@ export default function (pi: ExtensionAPI) {
 		examples: ["/compact-progress", "/compact-progress mode detailed", "/compact-progress thinking off", "/compact-progress warming stop"],
 		run: (_args, ctx) => tell(ctx, [monitor.report() ?? "No compaction since pi started.", "", settingsReport()].join("\n")),
 	});
-}
-
-/** Reads one of `values`. Anything else is refused the way the kit refuses an option a command does not have. */
-function oneOf<T extends string>(values: readonly T[]): (raw: string) => T {
-	return (raw) => {
-		const value = values.find((candidate) => candidate === raw);
-		if (value === undefined) throw new UsageError(`"${raw}" is not one of ${values.join(", ")}.`);
-		return value;
-	};
-}
-
-/** Offers `values`, from the first letter typed. */
-function choices(values: readonly string[]): Completer {
-	return ({ prefix }) => values.filter((value) => value.startsWith(prefix)).map((value) => ({ value, label: value }));
 }
 
 /** Shows `text` where the user reads: as a notification, or on stderr where pi has no UI to notify. */

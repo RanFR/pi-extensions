@@ -112,6 +112,16 @@ describe("parse: parameters", () => {
 	it("refuses a second word where only one parameter is", () => {
 		expect(problem("base a b")).toBe('Unexpected argument "b".');
 	});
+	it("refuses a value that is not one of the parameter's choices, and names them", () => {
+		const scoped = compile("scoped", {
+			summary: "Scoped",
+			params: { mode: { description: "The mode", choices: ["on", "off"] } },
+			run,
+		});
+		expect(problem("maybe", scoped)).toBe('<mode> must be on or off; got "maybe".');
+		expect(problem("pause", scoped)).toBe('<mode> must be on or off; got "pause".');
+		expect(read(scoped, "off").args.params.mode).toBe("off");
+	});
 });
 
 describe("parse: flags", () => {

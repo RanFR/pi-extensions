@@ -417,7 +417,7 @@ describe("/compact-progress", () => {
 	it("refuses a value it does not know, the way every command does", async () => {
 		const host = setup();
 		await host.run("mode bogus");
-		expect(host.notified()).toMatch(/^<observe\|detailed>: "bogus" is not one of observe, detailed\.\nUsage:\n {2}\/compact-progress$/m);
+		expect(host.notified()).toMatch(/^<observe\|detailed> must be observe or detailed; got "bogus"\.\nUsage:\n {2}\/compact-progress$/m);
 	});
 
 	it("offers its values to Tab", async () => {

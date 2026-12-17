@@ -91,6 +91,9 @@ function findFlag(action: ActionModel, word: string): FlagModel | undefined {
 }
 
 function readParam(param: ParamModel, raw: string): unknown {
+	if (param.choices && !param.choices.includes(raw)) {
+		throw new UsageError(`${angle(param)} must be ${listed(param.choices)}; got "${raw}".`);
+	}
 	if (!param.parse) return raw;
 	try {
 		return param.parse(raw);

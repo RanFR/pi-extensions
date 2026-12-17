@@ -31,49 +31,63 @@ export interface CompletionInput {
  */
 export type Completer = (input: CompletionInput) => AutocompleteItem[] | Promise<AutocompleteItem[]>;
 
-/** A parameter: a word at its place, before the free text. */
-interface ParamSpec<T = string> {
+/**
+ * A parameter: a word at its place, before the free text.
+ *
+ * `T` is what its `choices` spell and `U` what its `parse` returns; a field without either hands `run` the word.
+ */
+interface ParamSpec<T extends string = string, U = T> {
 	/** What the parameter is, in the help. */
 	description: string;
 	/** What stands for it in the usage line; its name by default. */
 	placeholder?: string;
 	/** The command runs without it. */
 	optional?: true;
-	/** Turns the word into what `run` receives; the word itself by default. Throw {@link UsageError} to refuse a value. */
-	parse?: (raw: string) => T;
+	/** The values accepted, as they are spelled on the command line; completion offers them and the command refuses every other. */
+	choices?: readonly T[];
+	/**
+	 * Turns the word into what `run` receives; the word itself by default. Throw {@link UsageError} to refuse a value.
+	 *
+	 * The signature must be fixed. A parse that comes out of a generic factory, `oneOf(MODES)`, is not
+	 * seen through, and the value widens to `string`: give the field its `choices`.
+	 */
+	parse?: (raw: string) => U;
 	complete?: Completer;
 }
 
 /** An option that is given a value: `--count 10`. A switch is only described: `flags: { now: "…" }`. */
-interface OptionSpec<T = string> {
+interface OptionSpec<T extends string = string, U = T> {
 	description: string;
 	/** Other spellings, dashes included: "-n", "--max". */
 	aliases?: readonly string[];
 	/** What stands for the value in the usage line: the choices joined by "|" by default, else the name in angle brackets. */
 	placeholder?: string;
 	/** The values accepted, as they are spelled on the command line; completion offers them and the command refuses every other. */
-	choices?: readonly string[];
+	choices?: readonly T[];
 	/** Turns the value into what `run` receives; the word itself by default. Throw {@link UsageError} to refuse a value. */
-	parse?: (raw: string) => T;
+	parse?: (raw: string) => U;
 	complete?: Completer;
 }
 
 /** A switch, given as its description, or an option with a value. The key is its name in camelCase; on the command line it is kebab-case with two dashes. */
-type FlagSpec<T = string> = string | OptionSpec<T>;
+type FlagSpec<T extends string = string, U = T> = string | OptionSpec<T, U>;
 
-/** What `run` receives for one flag: false or true for a switch, the value for an option. */
-type FlagValue<S extends FlagSpec<unknown>> = S extends string
+/**
+ * What `run` receives for one flag: false or true for a switch. For an option, one of its choices or
+ * what its `parse` returns (else the word), and undefined when it was not given.
+ */
+type FlagValue<S extends FlagSpec<string, unknown>> = S extends string
 	? boolean
-	: S extends { choices: readonly (infer T)[] }
-		? T
-		: S extends { parse: (raw: string) => infer T }
-			? T
-			: string;
+	: (S extends { choices: readonly (infer T)[] } ? T : S extends { parse: (raw: string) => infer T } ? T : string) | undefined;
 
 /** What `run` receives for one parameter: its value, or undefined when it may be left out and was. */
-type ParamValue<S extends ParamSpec<unknown>> = S extends { optional: true } ? ParamValueOf<S> | undefined : ParamValueOf<S>;
+type ParamValue<S extends ParamSpec<string, unknown>> = S extends { optional: true } ? ParamValueOf<S> | undefined : ParamValueOf<S>;
 
-type ParamValueOf<S extends ParamSpec<unknown>> = S extends { parse: (raw: string) => infer T } ? T : string;
+type ParamValueOf<S extends ParamSpec<string, unknown>> = S extends { choices: readonly (infer T)[] }
+	? T
+	: S extends { parse: (raw: string) => infer T }
+		? T
+		: string;
 
 /** The free text at the end of the command line: a prompt, a goal, instructions. */
 export interface RestSpec {
@@ -84,8 +98,8 @@ export interface RestSpec {
 	optional?: true;
 }
 
-export type Params = Record<string, ParamSpec<unknown>>;
-export type Flags = Record<string, FlagSpec<unknown>>;
+export type Params = Record<string, ParamSpec<string, unknown>>;
+export type Flags = Record<string, FlagSpec<string, unknown>>;
 /** Where the command runs: in the terminal UI only, or wherever something can be shown (the terminal UI and RPC). */
 export type NeedsUI = "tui" | "any";
 
