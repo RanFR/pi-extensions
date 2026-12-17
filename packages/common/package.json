@@ -1,0 +1,19 @@
+{
+	"name": "@pi-extensions/common",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "扩展共用的小件：时长与文本的格式化、计时、错误消息、git 调用，以及 pi 发送一轮对话所用的设置",
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"exports": {
+		".": "./src/index.ts",
+		"./package.json": "./package.json"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*"
+	}
+}

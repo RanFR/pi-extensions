@@ -5,7 +5,7 @@
 ## 项目结构
 
 - `extensions/<name>/`：一个扩展一个 workspace，含 `package.json`（声明 `"pi": { "extensions": ["./src/index.ts"] }`）、`src/index.ts`（默认导出 `function (pi: ExtensionAPI)`）、`test/`、`README.md`；移植来的代码另附 `LICENSE` / `NOTICE`。`.ts` 只放在 `src/` 和 `test/` 里。
-- `packages/<name>/`：扩展共用的本仓库包（目前只有 `command-kit`），布局同扩展，`"exports"` 指向 `./src/index.ts`；扩展以精确版本的 `dependencies` 引用它，打包时随扩展进离线包。
+- `packages/<name>/`：扩展共用的本仓库包（目前有 `command-kit` 与 `common`），布局同扩展，`"exports"` 指向 `./src/index.ts`；扩展以精确版本的 `dependencies` 引用它，打包时随扩展进离线包。
 - `test/`：仓库级测试，覆盖 `pack` / `link` 脚本、`.gitignore`、跨扩展约定与命令契约。
 - `scripts/`：带 `// @ts-check` 的 `.mjs`：`link.mjs`、`pack.mjs`、`verify-bundle.mjs`。
 - `dist/`：`npm run pack` 的产物，不入库。
