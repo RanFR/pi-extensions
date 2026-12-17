@@ -68,7 +68,7 @@ describe("keeping the name of a purged session", () => {
 		const file = join(dir, "sessions", "2026-01-01T00-00-00-000Z_abc.jsonl");
 		const sm = newSession(file);
 
-		expect(keepName(sm, "A named session")).toBe("file");
+		keepName(sm, "A named session");
 
 		expect(sm.appendSessionInfo).not.toHaveBeenCalled();
 		expect(sm.setSessionFile).toHaveBeenCalledExactlyOnceWith(file);
@@ -79,7 +79,7 @@ describe("keeping the name of a purged session", () => {
 
 	it("stays in memory for a session without a file", () => {
 		const sm = newSession(undefined);
-		expect(keepName(sm, "A named session")).toBe("memory");
+		keepName(sm, "A named session");
 		expect(sm.appendSessionInfo).toHaveBeenCalledExactlyOnceWith("A named session");
 		expect(sm.setSessionFile).not.toHaveBeenCalled();
 	});

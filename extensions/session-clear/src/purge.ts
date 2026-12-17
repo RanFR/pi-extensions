@@ -53,24 +53,20 @@ function writeNewFile(file: string, content: string): void {
 }
 
 /**
- * Gives a new session its name so that the name is on disk from the start. Returns where the
- * name ended up: in the session's file, or in memory for a session without one.
+ * Gives a new session its name so that the name is on disk from the start: in the session's
+ * file when it has one, in memory for a session without one (pi keeps everything else of
+ * such a session in memory as well).
  */
-export function keepName(
-	sm: Pick<SessionManager, "getSessionFile" | "getHeader" | "setSessionFile" | "appendSessionInfo">,
-	name: string,
-): "file" | "memory" {
+export function keepName(sm: Pick<SessionManager, "getSessionFile" | "getHeader" | "setSessionFile" | "appendSessionInfo">, name: string): void {
 	const file = sm.getSessionFile();
 	const header = sm.getHeader();
-	// A session without a file (--no-session) keeps the name in memory, as it keeps everything else.
 	if (!file || !header) {
 		sm.appendSessionInfo(name);
-		return "memory";
+		return;
 	}
 	writeNewFile(file, purgedSessionLines(header, name));
 	// The manager wrote nothing to this file and does not know it is there. Told so, it appends to it from now on.
 	sm.setSessionFile(file);
-	return "file";
 }
 
 /** Runs the `trash` command on a file. Answers with its exit code, or with undefined where there is no such command. */
