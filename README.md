@@ -109,11 +109,12 @@ npm run check && npm run pack
 ## 跟进 pi 新版本
 
 1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。schedule-prompt 的 devDependency `@earendil-works/pi-agent-core` 要一起改成同一版本：两者不一致时 npm 会在 `extensions/schedule-prompt/node_modules/` 下装第二份 pi-agent-core，它的测试里 `AgentMessage` 与 pi-coding-agent 自带的那份成了两个类型。
-2. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
-3. `npm run check`：类型错误和 `integration.test.ts` 会最先暴露 API 变化；按 pi 的 `CHANGELOG.md` 里 Breaking Changes 修。
-4. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。
-5. 核对 commit 扩展手抄的 pi 默认值：`commit/src/index.ts` 的 `conversationTurn()`（重试次数、退避、`httpIdleTimeoutMs`，对应 pi 的 `settings-defaults.ts` 与 `http-dispatcher.ts`）和 `commit/src/progress.ts` 的 `FRAMES` / `FRAME_MS`（对应 pi-tui 的 `components/loader.ts`）。这些值 pi 没有导出，变了不会报类型错误。
-6. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`（离线包的版本，跟进一次 pi 新版本算 minor），上次打包后有变化的扩展递增各自 `package.json` 的 `version`，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
+2. 根 `package.json` 的 `overrides` 把 pi 依赖的 `minimatch` 钉在 `11.0.12`：pi 1.10.0 精确依赖 `minimatch@11.0.9`，而 11.0.9 命中三条低危通告（GHSA-3924-r96c-gp9w、GHSA-2mvf-44v5-7m6v、GHSA-49wm-jrhm-7jr8，都是匹配器缓存的键碰撞，修复分别在 11.0.10 / 11.0.11 / 11.0.12）。pi 自己的依赖升到 `>= 11.0.12` 那天（看 `node_modules/@earendil-works/pi-coding-agent/package.json`）就删掉这条 override，并 `npm install` 让 lockfile 跟着变。
+3. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
+4. `npm run check`：类型错误和 `integration.test.ts`会最先暴露 API 变化；按 pi 的`CHANGELOG.md` 里 Breaking Changes 修。
+5. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。
+6. 核对 commit 扩展手抄的 pi 默认值：`commit/src/index.ts` 的 `conversationTurn()`（重试次数、退避、`httpIdleTimeoutMs`，对应 pi 的 `settings-defaults.ts` 与 `http-dispatcher.ts`）和 `commit/src/progress.ts` 的 `FRAMES` / `FRAME_MS`（对应 pi-tui 的 `components/loader.ts`）。这些值 pi 没有导出，变了不会报类型错误。
+7. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`（离线包的版本，跟进一次 pi 新版本算 minor），上次打包后有变化的扩展递增各自 `package.json` 的 `version`，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
 
 ## 新增扩展
 
