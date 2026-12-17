@@ -3,7 +3,7 @@ import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-wor
 import { Cron } from "croner";
 import type { CronStorage } from "./storage.ts";
 import { runSubagentOnce, type SubagentResult } from "./subagent.ts";
-import type { CronChangeEvent, CronJob, CronJobStatus, CronJobType, ScheduledPromptDetails } from "./types.ts";
+import type { CronJob, CronJobStatus, CronJobType, ScheduledPromptDetails } from "./types.ts";
 
 /** Result of `CronScheduler.validateSchedule`. On success, `schedule` is the
  *  resolved form to persist (ISO for `once`, original for `cron`/`interval`). */
@@ -181,7 +181,7 @@ export class CronScheduler {
 		if (job.enabled) {
 			this.scheduleJob(job);
 		}
-		this.emitChange({ type: "add", job });
+		this.emitChange();
 	}
 
 	/**
@@ -190,7 +190,7 @@ export class CronScheduler {
 	removeJob(id: string): void {
 		this.cancelPendingDelivery(id);
 		this.unscheduleJob(id);
-		this.emitChange({ type: "remove", jobId: id });
+		this.emitChange();
 	}
 
 	/**
@@ -204,7 +204,7 @@ export class CronScheduler {
 		if (updated.enabled) {
 			this.scheduleJob(updated);
 		}
-		this.emitChange({ type: "update", job: updated });
+		this.emitChange();
 	}
 
 	/** Remove every disabled job this session loads (own + unbound). Foreign
@@ -299,7 +299,7 @@ export class CronScheduler {
 						this.fire(job);
 						// Auto-disable one-shot jobs after execution
 						this.storage.updateJob(job.id, { enabled: false });
-						this.emitChange({ type: "update", job: { ...job, enabled: false } });
+						this.emitChange();
 					});
 				} else {
 					// Job is in the past — disable it and tell the user via the TUI.
@@ -308,11 +308,7 @@ export class CronScheduler {
 						enabled: false,
 						lastStatus: "error",
 					});
-					this.emitChange({
-						type: "error",
-						jobId: job.id,
-						error: `Scheduled time ${job.schedule} is in the past`,
-					});
+					this.emitChange();
 				}
 			} else {
 				// Standard cron expression
@@ -323,11 +319,7 @@ export class CronScheduler {
 			}
 		} catch (error) {
 			this.notifyUser(`Failed to schedule job ${job.id}: ${errMsg(error)}`, "error");
-			this.emitChange({
-				type: "error",
-				jobId: job.id,
-				error: errMsg(error),
-			});
+			this.emitChange();
 		}
 	}
 
@@ -383,7 +375,7 @@ export class CronScheduler {
 		this.executeJob(job).catch((error) => {
 			if (this.stopped) return;
 			this.notifyUser(`Failed to execute job ${job.id}: ${errMsg(error)}`, "error");
-			this.emitChange({ type: "error", jobId: job.id, error: errMsg(error) });
+			this.emitChange();
 		});
 	}
 
@@ -493,7 +485,7 @@ export class CronScheduler {
 			// do persist `lastStatus: "running"`: they are long-lived.)
 			this.recordRun(job, "success");
 
-			this.emitChange({ type: "fire", job });
+			this.emitChange();
 		} catch (error) {
 			this.clearSlashDispatch();
 			// A stale ctx (session replaced underneath a deferred delivery) throws here;
@@ -501,11 +493,7 @@ export class CronScheduler {
 			if (!this.stopped) {
 				this.notifyUser(`Failed to execute job ${job.id}: ${errMsg(error)}`, "error");
 				this.recordRun(job, "error");
-				this.emitChange({
-					type: "error",
-					jobId: job.id,
-					error: errMsg(error),
-				});
+				this.emitChange();
 			}
 		}
 	}
@@ -569,7 +557,7 @@ export class CronScheduler {
 	private executeJobInSubagent(job: CronJob): void {
 		const model = job.model!;
 		this.storage.updateJob(job.id, { lastStatus: "running" });
-		this.emitChange({ type: "fire", job });
+		this.emitChange();
 
 		// Start marker needs non-empty content to prevent session poisoning.
 		// Pi-ai's openai-completions provider filters out user messages with
@@ -621,14 +609,14 @@ export class CronScheduler {
 				if (result.ok) {
 					const output = snippet(result.text.trim()) || "(subagent produced no text output)";
 					this.recordRun(job, "success");
-					this.emitChange({ type: "fire", job });
+					this.emitChange();
 					this.postSubagentMarker(job, "subagent_done", output);
 				} else {
 					// Truncate the error the same way as the success snippet — verbose
 					// API errors / stack traces would otherwise overflow the chat row.
 					const error = snippet(result.error.trim()) || "(subagent failed with empty error)";
 					this.recordRun(job, "error");
-					this.emitChange({ type: "error", jobId: job.id, error });
+					this.emitChange();
 					this.postSubagentMarker(job, "subagent_error", error);
 				}
 			} catch (error) {
@@ -677,14 +665,16 @@ export class CronScheduler {
 	}
 
 	/**
-	 * Emit a change event via pi.events. Best-effort: `events.emit` asserts the
-	 * extension runtime is active and throws once the session it belonged to
-	 * has been switched/reloaded — at that point nobody is listening anyway, so
-	 * the event is dropped instead of aborting whatever surrounds it.
+	 * Tells the widget, over pi.events, that the jobs changed: one was added, removed, changed or
+	 * fired. Only the fact travels: the widget reads the store itself for everything else.
+	 * Best-effort: `events.emit` asserts the extension runtime is active and throws once the
+	 * session it belonged to has been switched/reloaded — at that point nobody is listening
+	 * anyway, so the event is dropped instead of aborting whatever surrounds it.
 	 */
-	private emitChange(event: CronChangeEvent): void {
+	private emitChange(): void {
 		try {
-			this.pi.events.emit("cron:change", event);
+			// The bus takes a payload with every event; the fact is the whole of this one.
+			this.pi.events.emit("cron:change", undefined);
 		} catch {
 			// Stale pi after session switch/reload — no subscribers to notify.
 		}

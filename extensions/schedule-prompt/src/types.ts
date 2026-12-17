@@ -175,13 +175,3 @@ export const CronToolParams = Type.Object({
 		]),
 	),
 });
-
-/**
- * Event emitted when a job is added, removed, or updated
- */
-export interface CronChangeEvent {
-	type: "add" | "remove" | "update" | "fire" | "error";
-	job?: CronJob;
-	jobId?: string;
-	error?: string;
-}
