@@ -104,6 +104,28 @@ describe("convention: an extension and a shared package are src/ and test/ below
 		}
 	});
 
+	it("describes itself as every other one does: a private ES module with a name, a version, a description and a license, and no field npm would publish", () => {
+		// keywords, engines and the like were spread over four manifests and told nobody anything:
+		// the repository is private, and the Node version is the root's.
+		const manifests = [
+			...extensions.map((name) => join(extensionsDir, name, "package.json")),
+			...readdirSync(join(repoRoot, "packages")).map((name) => join(repoRoot, "packages", name, "package.json")),
+		];
+		const required = ["name", "version", "private", "type", "description", "license"];
+		const allowed = new Set([...required, "dependencies", "peerDependencies", "pi", "exports", "author", "contributors"]);
+		for (const file of manifests) {
+			const manifest = JSON.parse(readFileSync(file, "utf8"));
+			const name = relative(repoRoot, file);
+			expect(
+				Object.keys(manifest).filter((key) => !allowed.has(key)),
+				name,
+			).toEqual([]);
+			for (const key of required) expect(manifest, `${name}: ${key}`).toHaveProperty(key);
+			expect(manifest.private, name).toBe(true);
+			expect(manifest.type, name).toBe("module");
+		}
+	});
+
 	it("keeps its TypeScript under src/ and test/, nowhere else, in extensions/ and in packages/ alike", () => {
 		const elsewhere = sourceFiles(["extensions", "packages"])
 			.map((file) => relative(repoRoot, file).split(sep))

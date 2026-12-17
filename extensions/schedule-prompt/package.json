@@ -9,9 +9,6 @@
 		"RanFR"
 	],
 	"license": "MIT",
-	"engines": {
-		"node": ">=22.19.0"
-	},
 	"dependencies": {
 		"@pi-extensions/command-kit": "0.1.0",
 		"@pi-extensions/common": "0.1.0",
