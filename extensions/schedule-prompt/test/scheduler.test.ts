@@ -871,6 +871,17 @@ describe("CronScheduler.validateSchedule", () => {
 		}
 	});
 
+	it("once: relative time is measured from now, so it has no minimum distance", () => {
+		expect(CronScheduler.validateSchedule("once", "+1s")).toMatchObject({ ok: true });
+	});
+
+	it("once: rejects a relative time that is not in the future", () => {
+		// Regression: `+0s` passed validation, and the job was then disabled as scheduled in the past.
+		const r = CronScheduler.validateSchedule("once", "+0s");
+		expect(r.ok).toBe(false);
+		if (!r.ok) expect(r.error).toContain("not in the future");
+	});
+
 	it("once: rejects unparseable timestamps", () => {
 		const r = CronScheduler.validateSchedule("once", "not-a-date");
 		expect(r.ok).toBe(false);

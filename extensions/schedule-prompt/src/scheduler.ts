@@ -762,8 +762,9 @@ export class CronScheduler {
 	 * Single source of truth shared by tool `add`/`update` and the UI command.
 	 *
 	 * - `cron`: validates the 6-field expression
-	 * - `once`: accepts ISO timestamps and relative time (`+10s`); rejects past
-	 *   timestamps and ones <5s away (the agent should use relative time instead).
+	 * - `once`: relative time (`+10s`) names the ISO timestamp it amounts to now, and has no
+	 *   minimum distance. An ISO timestamp is taken as it is and must be at least 5s away: by the
+	 *   time the job is armed a nearer one may have passed, which time measured from now cannot.
 	 *   Any distance is fine: the wait is made in stretches a timer can hold.
 	 * - `interval`: accepts duration strings (`5m`, `1h`, `30s`) up to 24 days
 	 */
@@ -793,7 +794,13 @@ export class CronScheduler {
 
 		if (type === "once") {
 			const relative = CronScheduler.parseRelativeTime(schedule);
-			if (relative) return { ok: true, schedule: relative };
+			if (relative) {
+				// `+0s` is now, which is the past by the time the job is armed.
+				if (Date.parse(relative) <= Date.now()) {
+					return { ok: false, error: `Relative time is not in the future: ${schedule}. Use at least +1s.` };
+				}
+				return { ok: true, schedule: relative };
+			}
 
 			const date = new Date(schedule);
 			if (Number.isNaN(date.getTime())) {
