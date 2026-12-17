@@ -9,17 +9,17 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type OverlayHandle, Text } from "@earendil-works/pi-tui";
+import { Text } from "@earendil-works/pi-tui";
 import { command } from "@pi-extensions/command-kit";
 import { CronScheduler } from "./scheduler.ts";
-import { loadSettings, type ScheduleSettings, saveSettings } from "./settings.ts";
+import { loadSettings, type ScheduleSettings } from "./settings.ts";
 import { CronStorage } from "./storage.ts";
 import { isSubagentSession } from "./subagent.ts";
 import { createCronTool } from "./tool.ts";
 import type { ScheduledPromptDetails } from "./types.ts";
-import { runAddFlow } from "./ui/add-flow.ts";
+import { openJobsView } from "./ui/open-jobs.ts";
+import { runSettingsMenu } from "./ui/settings-menu.ts";
 import { CronWidget } from "./ui/cron-widget.ts";
-import { JobsView } from "./ui/jobs-view.ts";
 
 export default function (pi: ExtensionAPI) {
 	let storage: CronStorage;
@@ -149,6 +149,7 @@ export default function (pi: ExtensionAPI) {
 
 	// --- Register /schedule-prompt command ---
 
+	// The Jobs view and the Settings menu are each their own module under ui/.
 	command(pi, "schedule-prompt", {
 		summary: "Manage scheduled prompts interactively",
 		run: async (_args, ctx) => {
@@ -156,103 +157,9 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify("schedule-prompt is not available inside a scheduled subagent session.", "warning");
 				return;
 			}
-
-			const mySessionId = ctx.sessionManager.getSessionId();
-
 			const action = await ctx.ui.select("Scheduled Prompts", ["Jobs", "Settings"]);
-			if (!action) return;
-
-			switch (action) {
-				case "Jobs": {
-					// The Jobs view is a pi overlay (`ui.custom`), which exists only in the
-					// terminal UI: RPC and JSON mode answer `custom()` with undefined and
-					// print mode cannot show anything. There the command would silently do
-					// nothing, so say why instead. The Settings submenu below only needs
-					// `select()`, which RPC mode does support, and stays available.
-					if (ctx.mode !== "tui") {
-						ctx.ui.notify(
-							"The Jobs view needs pi's terminal UI. Use the schedule_prompt tool, or run /schedule-prompt inside pi.",
-							"warning",
-						);
-						return;
-					}
-					// Hide the Jobs overlay while the add flow's dialogs are open —
-					// otherwise it sits on top of them and steals input.
-					let jobsOverlay: OverlayHandle | undefined;
-					const wrappedRunAdd = async () => {
-						jobsOverlay?.setHidden(true);
-						try {
-							await runAddFlow(ctx, storage, scheduler, settings, mySessionId);
-						} finally {
-							jobsOverlay?.setHidden(false);
-							jobsOverlay?.focus();
-						}
-					};
-					await ctx.ui.custom<void>(
-						(tui, theme, keybindings, done) =>
-							new JobsView({
-								storage,
-								scheduler,
-								sessionId: mySessionId,
-								runAdd: wrappedRunAdd,
-								notify: (message) => ctx.ui.notify(message, "error"),
-								theme,
-								keybindings,
-								requestRender: () => tui.requestRender(),
-								done: () => done(undefined),
-							}),
-						{
-							overlay: true,
-							// Dock at the bottom of the screen: the menu this opens from and the
-							// add-flow dialogs that open over it are pi's own dialogs, which take
-							// the editor's place at the bottom. An overlay without `anchor`
-							// defaults to the center, so the Jobs view used to jump to the middle
-							// of the screen the moment it opened. With full width the horizontal
-							// anchor is irrelevant; `bottom-*` is what keeps the flow in one place.
-							overlayOptions: { width: "100%", maxHeight: "100%", anchor: "bottom-center" },
-							onHandle: (h) => {
-								jobsOverlay = h;
-							},
-						},
-					);
-					break;
-				}
-
-				case "Settings": {
-					// Loop so the menu redraws with current state after each change —
-					// the menu is the truth display; only persist failures need a toast.
-					while (true) {
-						const widgetState = isWidgetVisible() ? "shown" : "hidden";
-						const bound = (settings.defaultJobScope ?? "session") === "session";
-						const choice = await ctx.ui.select("Settings", [
-							`Widget visibility: ${widgetState}`,
-							`Bind new jobs to session: ${bound ? "yes" : "no"}`,
-							"Back",
-						]);
-						if (!choice || choice === "Back") return;
-						if (choice.startsWith("Widget visibility:")) {
-							const next = !isWidgetVisible();
-							settings = { ...settings, widgetVisible: next };
-							next ? widget.show(ctx) : widget.hide(ctx);
-							const persisted = saveSettings(ctx.cwd, { widgetVisible: next });
-							if (!persisted) {
-								ctx.ui.notify(`Widget ${next ? "shown" : "hidden"} (session only; failed to persist)`, "warning");
-							}
-						} else if (choice.startsWith("Bind new jobs to session:")) {
-							// Affects newly-created jobs only; existing jobs keep their binding.
-							const next = bound ? "workdir" : "session";
-							settings = { ...settings, defaultJobScope: next };
-							const persisted = saveSettings(ctx.cwd, { defaultJobScope: next });
-							if (!persisted) {
-								ctx.ui.notify(
-									`Bind new jobs to session: ${next === "session" ? "yes" : "no"} (session only; failed to persist)`,
-									"warning",
-								);
-							}
-						}
-					}
-				}
-			}
+			if (action === "Jobs") await openJobsView(ctx, { storage, scheduler, settings });
+			else if (action === "Settings") await runSettingsMenu(ctx, widget, { read: () => settings, write: (next) => (settings = next) });
 		},
 	});
 }
