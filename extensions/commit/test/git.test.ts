@@ -13,6 +13,7 @@ type Answer = { stdout?: string; stderr?: string; code?: number; killed?: boolea
 /** A fake pi.exec that answers by git subcommand and records every call. */
 function fakeGit(answers: Record<string, Answer | ((args: string[]) => Answer)>) {
 	const calls: Array<{ args: string[]; options: ExecOptions | undefined }> = [];
+	// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 	const exec: ExecFn = vi.fn(async (_command, args, options) => {
 		calls.push({ args, options });
 		// Most helpers run git with `-c core.quotePath=false` in front; repoRoot does not.

@@ -11,7 +11,7 @@ import { RESPONSE_LANGUAGE } from "../src/language.ts";
 
 const MERGE_BASE = "cafe1234567890abcdef1234567890abcdef1234";
 
-async function setup(options: HostOptions = {}) {
+function setup(options: HostOptions = {}) {
 	const { pi, host } = createHost(options);
 	registerReviewCommand(pi);
 	return host;

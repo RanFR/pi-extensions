@@ -205,7 +205,7 @@ function fail(message) {
  * @param {string[]} problems Collects the cross-platform and import findings.
  * @param {PackedExtension[]} packed Collects what goes into the manifest.
  */
-async function main(options, problems, packed) {
+function main(options, problems, packed) {
 	const rootManifest = readJson(join(repoRoot, "package.json"));
 	const sourceRoot = join(repoRoot, "extensions");
 	const distDir = join(repoRoot, "dist");

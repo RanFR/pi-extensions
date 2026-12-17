@@ -234,6 +234,7 @@ export function createCronTool(
 		],
 		parameters: CronToolParams,
 
+		// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx: ExtensionToolContext) {
 			const details: CronToolDetails = { action: params.action, jobs: [] };
 			const answer = (text: string): AgentToolResult<CronToolDetails> => ({ content: [{ type: "text", text }], details });

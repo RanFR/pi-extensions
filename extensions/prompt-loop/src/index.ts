@@ -143,6 +143,7 @@ export default function promptLoopExtension(pi: ExtensionAPI): void {
 	}
 
 	/** `/loop <interval> [options] <prompt>`: the prompt from the line or from --file, then the engine starts. */
+	// biome-ignore lint/suspicious/useAwait: It is awaited, or left to run, as a promise by its callers.
 	async function startLoop(
 		asked: { intervalMs: number; maxCount?: number; maxDurationMs?: number; newSession: boolean; file?: string; prompt?: string },
 		ctx: ExtensionCommandContext,

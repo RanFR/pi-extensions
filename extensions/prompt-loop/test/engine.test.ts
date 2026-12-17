@@ -92,7 +92,7 @@ function createFakeLeg(): FakeLegController {
 			live();
 			return lastStopReason;
 		},
-		sendPrompt: async (prompt) => {
+		sendPrompt: (prompt) => {
 			live();
 			if (refusal !== undefined) {
 				const message = refusal;

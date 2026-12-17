@@ -202,6 +202,7 @@ describe("JobsView", () => {
 	});
 
 	it("reports a failing add flow through notify and still repaints", async () => {
+		// biome-ignore lint/suspicious/useAwait: the view awaits the add flow and catches its rejection; a sync throw would escape it.
 		const { view, notify, requestRender } = mount([mine()], async () => {
 			throw new Error("boom");
 		});

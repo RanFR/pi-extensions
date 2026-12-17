@@ -119,6 +119,7 @@ describe("getting rid of the earlier session file", () => {
 	});
 
 	it("is the trash's doing where the trash command takes the file", async () => {
+		// biome-ignore lint/suspicious/useAwait: the trash command reports its exit code as a promise, and there is nothing to await.
 		const result = await discardSessionFile(file, async (path) => {
 			rmSync(path);
 			return 0;

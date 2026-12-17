@@ -216,7 +216,7 @@ async function setup(worldOpts?: SetupOpts) {
 				getBranch: () => st.branch,
 			},
 			ui: {
-				select: async (title: string, options: string[]) => {
+				select: (title: string, options: string[]) => {
 					world.selects.push({ title, options });
 					return world.selectResponses.shift();
 				},

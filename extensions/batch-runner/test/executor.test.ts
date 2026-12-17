@@ -135,6 +135,7 @@ function makeHarness(opts?: {
 	};
 
 	harness.ui = {
+		// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 		select: async (title, options) => {
 			harness.selects.push({ title, options });
 			return harness.selectResponses.shift();

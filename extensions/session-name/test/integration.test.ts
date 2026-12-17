@@ -223,7 +223,7 @@ describe("pi host integration", () => {
 		expect(modelRuntime.hasConfiguredAuth(PROVIDER)).toBe(true);
 	}, 30_000);
 
-	afterAll(async () => {
+	afterAll(() => {
 		for (const target of opened.reverse()) {
 			try {
 				target.session.dispose();

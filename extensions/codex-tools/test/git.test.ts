@@ -19,6 +19,7 @@ const OK: Answer = {};
 /** A fake pi.exec: answers by the git arguments after the `-c <config>` pairs and records every call. */
 function fakeExec(answer: (git: string[]) => Answer) {
 	const calls: Array<{ config: string[]; git: string[]; options: { timeout?: number; maxBuffer?: number } | undefined }> = [];
+	// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 	const exec: ExecFn = async (_command, args, options) => {
 		const git = gitArguments(args);
 		calls.push({ config: args.slice(0, args.length - git.length), git, options });
@@ -181,6 +182,7 @@ describe("getWorkingTreeDiff", () => {
 
 describe("against the real git", () => {
 	/** pi.exec as far as git.ts uses it: a bounded, synchronous child process. */
+	// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 	const realExec: ExecFn = async (command, args, options) => {
 		const result = spawnSync(command, args, { cwd: options?.cwd, timeout: options?.timeout, maxBuffer: options?.maxBuffer, encoding: "utf8" });
 		return {

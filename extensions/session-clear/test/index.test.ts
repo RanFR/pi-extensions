@@ -162,6 +162,7 @@ function setup(options: HostOptions = {}) {
 		if (options.keepName === "throws") throw new Error(`EACCES: permission denied, open '${newSm.getSessionFile()}'`);
 		return newSm.getSessionFile() ? "file" : "memory";
 	});
+	// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 	const discard = vi.spyOn(purgeModule, "discardSessionFile").mockImplementation(async (path: string) => {
 		calls.push(`discard:${path}`);
 		if (options.discard === "kept") return { outcome: "kept", error: "EBUSY: resource busy or locked" };
@@ -182,7 +183,7 @@ function setup(options: HostOptions = {}) {
 	const appendEntry = vi.fn((customType: string, _data: unknown) => {
 		calls.push(`appendEntry:${customType}`);
 	});
-	const setModel = vi.fn(async (_model: unknown) => {
+	const setModel = vi.fn((_model: unknown) => {
 		calls.push("setModel");
 		if (options.setModel === "throws") throw new Error(`No API key for ${MODEL.provider}/${MODEL.id}`);
 		// As pi applies it: the default level when the settings name one, else the session keeps its own.
@@ -212,13 +213,13 @@ function setup(options: HostOptions = {}) {
 	const abort = vi.fn(() => {
 		calls.push("abort");
 	});
-	const waitForIdle = vi.fn(async () => {
+	const waitForIdle = vi.fn(() => {
 		calls.push("waitForIdle");
 		idle = true;
 		entries.push(...(options.settlesWith ?? []));
 		if (options.lateName) names.push(options.lateName);
 	});
-	const navigateTree = vi.fn(async (targetId: string, _options: unknown) => {
+	const navigateTree = vi.fn((targetId: string, _options: unknown) => {
 		attempts++;
 		calls.push(`navigateTree:${targetId}`);
 		const rejects = options.navigation === "always" || (typeof options.navigation === "number" && attempts <= options.navigation);
@@ -267,7 +268,7 @@ function setup(options: HostOptions = {}) {
 			notify,
 			getEditorText,
 			setEditorText,
-			select: async (title: string, selectOptions: string[], dialogOptions?: { blockedKind?: string }) => {
+			select: (title: string, selectOptions: string[], dialogOptions?: { blockedKind?: string }) => {
 				calls.push("select");
 				questions.push({ title, options: selectOptions, blockedKind: dialogOptions?.blockedKind });
 				// As the user would answer: a habitual Enter lands on whatever the dialog starts on.

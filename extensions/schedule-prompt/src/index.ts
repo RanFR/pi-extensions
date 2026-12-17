@@ -125,7 +125,7 @@ export default function (pi: ExtensionAPI) {
 
 	// --- Lifecycle events ---
 
-	pi.on("session_start", async (event, ctx) => {
+	pi.on("session_start", (event, ctx) => {
 		// This extension is among the extensions a job can load into its own subagent
 		// (extensions: true). That copy must not schedule: it would double-fire every
 		// shared job from a second scheduler that outlives the subagent. The spawning
@@ -140,7 +140,7 @@ export default function (pi: ExtensionAPI) {
 		initializeSession(ctx);
 	});
 
-	pi.on("session_shutdown", async (_event, ctx) => {
+	pi.on("session_shutdown", (_event, ctx) => {
 		if (!schedulingActive) return;
 		schedulingActive = false;
 		autoCleanupSpentJobs(ctx);

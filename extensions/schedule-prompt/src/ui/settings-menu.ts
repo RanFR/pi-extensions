@@ -34,21 +34,25 @@ export async function runSettingsMenu(ctx: ExtensionCommandContext, widget: Cron
 		]);
 		if (!choice || choice === "Back") return;
 
-		if (choice.startsWith(WIDGET)) {
-			const shown = settings.widgetVisible === false;
-			access.write({ ...settings, widgetVisible: shown });
-			if (shown) widget.show(ctx);
-			else widget.hide(ctx);
-			if (!saveSettings(ctx.cwd, { widgetVisible: shown })) {
-				ctx.ui.notify(`Widget ${shown ? "shown" : "hidden"} (session only; failed to persist)`, "warning");
-			}
-		} else if (choice.startsWith(BIND)) {
-			// Affects newly-created jobs only; existing jobs keep their binding.
-			const scope = bound ? "workdir" : "session";
-			access.write({ ...settings, defaultJobScope: scope });
-			if (!saveSettings(ctx.cwd, { defaultJobScope: scope })) {
-				ctx.ui.notify(`${BIND} ${scope === "session" ? "yes" : "no"} (session only; failed to persist)`, "warning");
-			}
-		}
+		if (choice.startsWith(WIDGET)) setWidget(ctx, widget, access, settings.widgetVisible === false);
+		else if (choice.startsWith(BIND)) setBinding(ctx, access, bound ? "workdir" : "session");
+	}
+}
+
+/** Shows or hides the widget, for the session and, when the file takes it, for good. */
+function setWidget(ctx: ExtensionCommandContext, widget: CronWidget, access: SettingsAccess, shown: boolean): void {
+	access.write({ ...access.read(), widgetVisible: shown });
+	if (shown) widget.show(ctx);
+	else widget.hide(ctx);
+	if (!saveSettings(ctx.cwd, { widgetVisible: shown })) {
+		ctx.ui.notify(`Widget ${shown ? "shown" : "hidden"} (session only; failed to persist)`, "warning");
+	}
+}
+
+/** Binds new jobs to this session or to the directory, for the session and, when the file takes it, for good. Existing jobs keep their binding. */
+function setBinding(ctx: ExtensionCommandContext, access: SettingsAccess, scope: "session" | "workdir"): void {
+	access.write({ ...access.read(), defaultJobScope: scope });
+	if (!saveSettings(ctx.cwd, { defaultJobScope: scope })) {
+		ctx.ui.notify(`${BIND} ${scope === "session" ? "yes" : "no"} (session only; failed to persist)`, "warning");
 	}
 }

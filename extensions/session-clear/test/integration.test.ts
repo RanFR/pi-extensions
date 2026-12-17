@@ -187,6 +187,7 @@ describe("pi host integration", () => {
 				setStatus: noop,
 				setWidget: noop,
 				custom: async () => undefined,
+				// biome-ignore lint/suspicious/useAwait: pi's runner calls .finally on what select returns, so a promise it must be.
 				select: async (title: string, options: string[]) => {
 					confirmations.push({ title, options });
 					return options[pick];
@@ -339,7 +340,7 @@ describe("pi host integration", () => {
 		expect(modelRuntime.hasConfiguredAuth(PROVIDER)).toBe(true);
 	}, 30_000);
 
-	afterAll(async () => {
+	afterAll(() => {
 		for (const target of opened.reverse()) {
 			try {
 				target.session.dispose();

@@ -34,7 +34,7 @@ export interface FileChange {
 export type CommitResult = { ok: true; hash: string } | { ok: false; output: string };
 
 /** Runs git at the repository root. */
-async function git(exec: ExecFn, root: string, args: string[], options?: ExecOptions): Promise<ExecResult> {
+function git(exec: ExecFn, root: string, args: string[], options?: ExecOptions): Promise<ExecResult> {
 	return exec("git", [...UNQUOTED_PATHS, ...args], {
 		cwd: root,
 		timeout: READ_TIMEOUT_MS,

@@ -176,6 +176,7 @@ export default function (pi: ExtensionAPI) {
 			// successful session replacement.
 			const newSessionResult = await ctx.newSession({
 				parentSession: currentSessionFile,
+				// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 				withSession: async (replacementCtx) => {
 					replacementCtx.ui.setEditorText(editedPrompt);
 					replacementCtx.ui.notify("Handoff ready. Submit when ready.", "info");

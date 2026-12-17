@@ -83,7 +83,7 @@ describe("CronScheduler — subagent path marker delivery", () => {
 		mockRunSubagentOnce.mockReset();
 	});
 
-	it("posts a subagent_start marker with brief status text, shown only (triggerTurn: false)", async () => {
+	it("posts a subagent_start marker with brief status text, shown only (triggerTurn: false)", () => {
 		mockRunSubagentOnce.mockResolvedValue({ ok: true, text: "result text" });
 		const pi = makePi();
 		const job = exampleJob({ model: "haiku" });
@@ -358,7 +358,7 @@ describe("CronScheduler — shutdown abort", () => {
 	it("aborts in-flight subagents when stop() is called", async () => {
 		let receivedSignal: AbortSignal | undefined;
 		let resolveRun!: (r: { ok: true; text: string }) => void;
-		mockRunSubagentOnce.mockImplementation(async (_ctx, _prompt, _model, signal) => {
+		mockRunSubagentOnce.mockImplementation((_ctx, _prompt, _model, signal) => {
 			receivedSignal = signal;
 			return new Promise((resolve) => {
 				resolveRun = resolve;
@@ -385,7 +385,7 @@ describe("CronScheduler — shutdown abort", () => {
 	it("does not post completion markers for runs aborted by stop()", async () => {
 		let resolveRun!: (r: { ok: true; text: string }) => void;
 		let signalReceived = false;
-		mockRunSubagentOnce.mockImplementation(async (_ctx, _prompt, _model, signal) => {
+		mockRunSubagentOnce.mockImplementation((_ctx, _prompt, _model, signal) => {
 			signalReceived = true;
 			return new Promise((resolve) => {
 				resolveRun = resolve;

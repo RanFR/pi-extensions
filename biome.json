@@ -9,8 +9,13 @@
 				"noNonNullAssertion": "off",
 				"useConst": "error"
 			},
+			"complexity": {
+				"noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 25 } },
+				"useMaxParams": { "level": "warn", "options": { "max": 4 } }
+			},
 			"suspicious": {
-				"noExplicitAny": "error"
+				"noExplicitAny": "error",
+				"useAwait": "error"
 			}
 		}
 	},
@@ -21,6 +26,29 @@
 				"rules": {
 					"suspicious": {
 						"noExplicitAny": "off"
+					},
+					"complexity": {
+						"noExcessiveCognitiveComplexity": "warn"
+					}
+				}
+			}
+		},
+		{
+			"includes": [
+				"extensions/plan-mode/src/safe-command.ts",
+				"extensions/plan-mode/src/index.ts",
+				"extensions/ask-user-question/src/index.ts",
+				"extensions/codex-tools/src/commands/recap.ts",
+				"extensions/batch-runner/src/executor.ts",
+				"extensions/compaction-progress/src/monitor.ts",
+				"packages/command-kit/src/tokenize.ts",
+				"packages/command-kit/src/complete.ts",
+				"scripts/pack.mjs"
+			],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 110 } }
 					}
 				}
 			}

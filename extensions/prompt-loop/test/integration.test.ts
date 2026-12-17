@@ -232,7 +232,7 @@ describe("prompt-loop in a real pi host", () => {
 		});
 	});
 
-	afterAll(async () => {
+	afterAll(() => {
 		process.off("uncaughtException", onUncaught);
 		process.off("unhandledRejection", onUnhandled);
 		for (const [key, value] of scrubbed) {

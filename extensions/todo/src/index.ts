@@ -196,7 +196,7 @@ export default function (pi: ExtensionAPI) {
 
 	// Reconstruct state on session events
 	pi.on("session_start", async (_event, ctx) => reconstructState(ctx));
-	pi.on("session_tree", async (event, ctx) => {
+	pi.on("session_tree", (event, ctx) => {
 		reconstructState(ctx);
 		// Branch summarization replaces history with a summary, same gap as compaction.
 		if (event.summaryEntry) syncTodosToContext();
@@ -222,6 +222,7 @@ export default function (pi: ExtensionAPI) {
 		],
 		parameters: TodoParams,
 
+		// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 		async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
 			switch (params.action) {
 				case "list":

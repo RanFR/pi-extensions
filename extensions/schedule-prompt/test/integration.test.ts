@@ -69,7 +69,7 @@ async function quiescent(session: AgentSession, requests: unknown[], stableMs = 
 	let seen = `${session.messages.length}/${requests.length}`;
 	let quietSince = Date.now();
 	await until(
-		async () => {
+		() => {
 			const now = `${session.messages.length}/${requests.length}`;
 			if (!session.isIdle || now !== seen) {
 				seen = now;
@@ -364,6 +364,7 @@ describe("pi host integration", () => {
 		const original = { select: ui.select, custom: ui.custom };
 		let jobsViewOptions: CustomCallOptions | undefined;
 		ui.select = async () => "Jobs";
+		// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 		ui.custom = async (_factory, options) => {
 			jobsViewOptions = options;
 		};

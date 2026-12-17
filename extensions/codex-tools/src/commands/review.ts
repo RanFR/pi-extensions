@@ -222,6 +222,7 @@ export function registerReviewCommand(pi: ExtensionAPI): void {
 		},
 		run: ({ params }, ctx) => {
 			const named = params.target;
+			// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 			return review(pi, ctx, async () => {
 				if (named === undefined) return pickTarget(pi, ctx);
 				return looksLikeSha(named) ? { kind: "commit", sha: named } : { kind: "base", branch: named };

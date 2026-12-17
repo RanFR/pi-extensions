@@ -66,7 +66,7 @@ async function words(command: CommandModel, position: WordPosition, input: Compl
 	return [
 		...(first ? subcommands(command, input.prefix) : []),
 		...(flagsEnded ? [] : options(action, used, input.prefix)),
-		...(await values(action.params[filled], input)),
+		...(action.params[filled] ? await values(action.params[filled], input) : []),
 	];
 }
 
@@ -97,8 +97,7 @@ function options(action: ActionModel, used: readonly FlagModel[], prefix: string
 }
 
 /** What an option with a value, or a parameter, takes. A completer of its own names what to offer; otherwise the choices do, and one with neither offers nothing. */
-async function values(target: FlagModel | ParamModel | undefined, input: CompletionInput): Promise<AutocompleteItem[]> {
-	if (!target) return [];
+function values(target: FlagModel | ParamModel, input: CompletionInput): Promise<AutocompleteItem[]> | AutocompleteItem[] {
 	return target.complete ? target.complete(input) : choices(target, input.prefix);
 }
 

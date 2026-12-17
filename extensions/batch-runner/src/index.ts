@@ -100,6 +100,7 @@ function adaptCtx(ctx: ExtensionCommandContext): BatchContext {
 			return ctx.newSession({
 				...(name
 					? {
+							// biome-ignore lint/suspicious/useAwait: It is awaited, or left to run, as a promise by its callers.
 							setup: async (sm: { appendSessionInfo: (name: string) => string }) => {
 								sm.appendSessionInfo(name);
 							},
@@ -198,6 +199,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	// /batch stop
 	// ------------------------------------------------------------------
 
+	// biome-ignore lint/suspicious/useAwait: It is awaited, or left to run, as a promise by its callers.
 	async function stopBatch(ctx: ExtensionCommandContext, immediately: boolean): Promise<void> {
 		debug(`[cmd] stop requested immediately=${immediately} activeBatch=${activeBatch ? activeBatch.listFile : "null"}`);
 		if (!activeBatch) {

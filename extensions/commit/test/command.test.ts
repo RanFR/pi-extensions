@@ -51,6 +51,7 @@ const STAGED = (nameStatus: string): Scripted[] => [IN_A_REPO, ...INDEX_READ_TWI
 /** A git whose every call must be one of the listed steps; anything else fails the test. */
 function scriptedGit(steps: Scripted[]) {
 	const calls: string[][] = [];
+	// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
 	const exec: ExecFn = async (_command, args, _options?: ExecOptions) => {
 		const git = args[0] === "-c" ? args.slice(2) : args;
 		calls.push(git);
@@ -83,7 +84,7 @@ interface ModelCall {
 }
 
 /** Registers /commit on a fake pi. Each model call consumes one scripted answer. */
-async function setup(options: Options = {}) {
+function setup(options: Options = {}) {
 	const mode = options.mode ?? "tui";
 	const hasUI = options.hasUI ?? (mode === "tui" || mode === "rpc");
 	const git = scriptedGit(options.git ?? []);
@@ -140,15 +141,15 @@ async function setup(options: Options = {}) {
 		modelRegistry: { streamSimple, hasConfiguredAuth: () => true },
 		ui: {
 			notify: (message: string, type?: string) => void world.notices.push({ message, type }),
-			select: async (_title: string, choices: string[]) => {
+			select: (_title: string, choices: string[]) => {
 				world.choices.push(...choices);
 				return options.selects?.shift();
 			},
-			input: async (title: string) => {
+			input: (title: string) => {
 				world.dialogTitles.push(title);
 				return options.inputs?.shift();
 			},
-			editor: async (title: string) => {
+			editor: (title: string) => {
 				world.dialogTitles.push(title);
 				return options.editor?.shift();
 			},

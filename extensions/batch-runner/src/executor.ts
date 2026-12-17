@@ -547,6 +547,7 @@ export function lastAssistantMessage(ctx: BatchContext): { stopReason?: string; 
 // ============================================================================
 
 /** Finalizes a batch: notify + widget + report.md + progress rename + state cleanup. Idempotent. */
+// biome-ignore lint/suspicious/useAwait: It is awaited, or left to run, as a promise by its callers.
 async function finalizeBatch(d: ResolvedDeps, leg: BatchLeg, state: BatchState, stop: StopHandle, reasonNote?: string): Promise<void> {
 	if (stop.finalized) return;
 	stop.finalized = true;

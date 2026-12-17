@@ -147,7 +147,7 @@ export function createHost(options: HostOptions = {}): { pi: ExtensionAPI; host:
 		sessionManager: { getBranch: () => options.branch ?? [] },
 		modelRegistry: {
 			hasConfiguredAuth: () => options.auth ?? false,
-			complete: async (model: unknown, request: unknown, callOptions: unknown) => {
+			complete: (model: unknown, request: unknown, callOptions: unknown) => {
 				host.modelCalls.push({ model, request, options: callOptions });
 				return options.complete ? options.complete(request, callOptions) : { content: [] };
 			},
@@ -156,15 +156,15 @@ export function createHost(options: HostOptions = {}): { pi: ExtensionAPI; host:
 			notify: (message: string, type?: string) => {
 				host.notices.push({ message, type });
 			},
-			select: async (title: string, selectOptions: string[]) => {
+			select: (title: string, selectOptions: string[]) => {
 				host.selects.push({ title, options: selectOptions });
 				return options.selects?.shift();
 			},
-			input: async (title: string) => {
+			input: (title: string) => {
 				host.inputs.push(title);
 				return options.inputs?.shift();
 			},
-			confirm: async (title: string, message: string) => {
+			confirm: (title: string, message: string) => {
 				host.confirmations.push({ title, message });
 				return options.confirm ?? false;
 			},
@@ -207,7 +207,7 @@ export function createHost(options: HostOptions = {}): { pi: ExtensionAPI; host:
 		sendUserMessage: (prompt: string, sendOptions?: unknown) => {
 			host.sent.push({ prompt, options: sendOptions });
 		},
-		exec: async (_command: string, args: string[]) => {
+		exec: (_command: string, args: string[]) => {
 			const gitArgs = gitArguments(args);
 			host.gitCalls.push(gitArgs);
 			return { stdout: "", stderr: "", code: 0, killed: false, truncated: false, ...git(gitArgs) };

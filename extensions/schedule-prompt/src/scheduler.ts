@@ -362,6 +362,7 @@ export class CronScheduler {
 	/**
 	 * Execute a job's prompt
 	 */
+	// biome-ignore lint/suspicious/useAwait: It is awaited, or left to run, as a promise by its callers.
 	private async executeJob(staleJob: CronJob): Promise<void> {
 		// Scheduler was stopped (session shutdown / switch / reload) while this
 		// tick sat in the event loop — the owning runtime may be stale. Drop it.

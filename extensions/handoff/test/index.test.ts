@@ -95,7 +95,7 @@ function setupGeneration(options: { complete: () => Promise<unknown>; contextWin
 			getSessionFile: () => undefined,
 		},
 		modelRegistry: {
-			complete: async (_model: unknown, context: { messages: Array<{ content: Array<{ type: string; text: string }> }> }) => {
+			complete: (_model: unknown, context: { messages: Array<{ content: Array<{ type: string; text: string }> }> }) => {
 				for (const message of context.messages) prompts.push(message.content.map((part) => part.text).join(""));
 				return options.complete();
 			},
@@ -135,7 +135,7 @@ describe("handoff generation", () => {
 
 	it("reports a model call that threw as an error, not as a cancellation", async () => {
 		const host = setupGeneration({
-			complete: async () => {
+			complete: () => {
 				throw new Error("socket hang up");
 			},
 		});

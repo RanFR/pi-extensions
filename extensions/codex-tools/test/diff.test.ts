@@ -24,7 +24,7 @@ function workingTree(diff: string): GitScript {
 	};
 }
 
-async function setup(git: GitScript, mode: HostOptions["mode"] = "tui") {
+function setup(git: GitScript, mode: HostOptions["mode"] = "tui") {
 	const { pi, host } = createHost({ git, mode });
 	registerDiffCommand(pi);
 	return host;
