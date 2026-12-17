@@ -66,28 +66,29 @@ export function command<const F extends Flags = Flags, const P extends Params = 
 			try {
 				const outcome = parse(model, args);
 				if (outcome.kind === "help") {
-					show(ctx, help(model), "info");
+					report(ctx, help(model), "info");
 					return;
 				}
 				const action = outcome.action;
 				if (action.needsUI && !available(action.needsUI, ctx)) {
-					show(ctx, `${path(model, action)} requires interactive mode`, "error");
+					report(ctx, `${path(model, action)} requires interactive mode`, "error");
 					return;
 				}
 				await action.run(outcome.args, ctx);
 			} catch (error) {
 				if (!(error instanceof UsageError)) throw error;
-				show(ctx, usageError(model, error.message), "error");
+				report(ctx, usageError(model, error.message), "error");
 			}
 		},
 	});
 }
 
 /**
- * Shows a text where the user reads it. pi's notification is a no-op without a UI (print
- * and JSON mode), so the text goes to stderr there: what a command refuses must be seen.
+ * Shows a text where the user reads it, from a command or from anywhere else in an extension.
+ * pi's notification is a no-op without a UI (print and JSON mode), so the text goes to stderr
+ * there: what a command refuses must be seen.
  */
-function show(ctx: ExtensionCommandContext, message: string, type: "info" | "error"): void {
+export function report(ctx: ExtensionCommandContext, message: string, type: "info" | "warning" | "error"): void {
 	if (ctx.hasUI) ctx.ui.notify(message, type);
 	else console.error(message);
 }

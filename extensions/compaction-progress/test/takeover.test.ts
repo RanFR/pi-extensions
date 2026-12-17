@@ -1,20 +1,11 @@
 import type { AssistantMessage, AssistantMessageEventStream, SimpleStreamOptions, Usage } from "@earendil-works/pi-ai";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { CompactionEntry, SessionBeforeCompactEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { compact } from "@earendil-works/pi-coding-agent";
+import { compact, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { NO_TIMEOUT_MS } from "@pi-extensions/common";
 import { describe, expect, it, vi } from "vitest";
 import type { PiSettings } from "../src/settings.ts";
-import {
-	PI_DEFAULTS,
-	httpIdleTimeoutMs,
-	requestOptions,
-	requestTimeoutMs,
-	retryPolicy,
-	summarize,
-	timeoutLabel,
-	withCarriedFiles,
-	type Preparation,
-} from "../src/takeover.ts";
+import { requestOptions, requestTimeoutMs, retryPolicy, summarize, timeoutLabel, withCarriedFiles, type Preparation } from "../src/takeover.ts";
 
 type Message = Preparation["messagesToSummarize"][number];
 type Host = Parameters<typeof summarize>[1];
@@ -206,9 +197,9 @@ describe("summarize", () => {
 		const seen = progress();
 		await summarize(event(preparation(), [], controller.signal), ctx, { settings, summaryThinking: true, progress: seen });
 		expect(optionsOf(streamSimple.mock.calls[0])).toMatchObject({
-			timeoutMs: PI_DEFAULTS.noTimeoutMs,
+			timeoutMs: NO_TIMEOUT_MS,
 			maxRetries: 5,
-			maxRetryDelayMs: PI_DEFAULTS.providerMaxRetryDelayMs,
+			maxRetryDelayMs: SettingsManager.inMemory().getProviderRetrySettings().maxRetryDelayMs,
 			cacheRetention: "none",
 			signal: controller.signal,
 		});
@@ -288,11 +279,12 @@ describe("summarize", () => {
 
 describe("what pi puts on its own summary requests", () => {
 	it("is pi's defaults where settings.json says nothing", () => {
-		expect(retryPolicy(SETTINGS)).toEqual(PI_DEFAULTS.retry);
+		const defaults = SettingsManager.inMemory();
+		expect(retryPolicy(SETTINGS)).toEqual(defaults.getRetrySettings());
 		expect(requestOptions(SETTINGS)).toEqual({
-			timeoutMs: PI_DEFAULTS.httpIdleTimeoutMs,
-			maxRetries: undefined,
-			maxRetryDelayMs: PI_DEFAULTS.providerMaxRetryDelayMs,
+			timeoutMs: defaults.getHttpIdleTimeoutMs(),
+			maxRetries: defaults.getProviderRetrySettings().maxRetries,
+			maxRetryDelayMs: defaults.getProviderRetrySettings().maxRetryDelayMs,
 		});
 	});
 
@@ -310,25 +302,24 @@ describe("what pi puts on its own summary requests", () => {
 		});
 	});
 
-	it("reads the idle timeout as pi does", () => {
-		expect(httpIdleTimeoutMs(undefined)).toBe(PI_DEFAULTS.httpIdleTimeoutMs);
-		expect(httpIdleTimeoutMs(120_000)).toBe(120_000);
-		expect(httpIdleTimeoutMs(120_000.7)).toBe(120_000);
-		expect(httpIdleTimeoutMs("250000")).toBe(250_000);
-		expect(httpIdleTimeoutMs("disabled")).toBe(0);
-		expect(httpIdleTimeoutMs("Disabled")).toBe(0);
-		expect(httpIdleTimeoutMs(-1)).toBe(PI_DEFAULTS.httpIdleTimeoutMs);
-		expect(httpIdleTimeoutMs("soon")).toBe(PI_DEFAULTS.httpIdleTimeoutMs);
+	it('reads the idle timeout as pi does: a number, that number as text, "disabled", else pi\'s default', () => {
+		const timeoutOf = (httpIdleTimeoutMs: unknown) => requestTimeoutMs({ httpIdleTimeoutMs } as unknown as PiSettings);
+		expect(timeoutOf(120_000)).toBe(120_000);
+		expect(timeoutOf(120_000.7)).toBe(120_000);
+		expect(timeoutOf("250000")).toBe(250_000);
+		expect(timeoutOf("Disabled")).toBe(NO_TIMEOUT_MS);
+		expect(timeoutOf(-1)).toBe(SettingsManager.inMemory().getHttpIdleTimeoutMs());
+		expect(timeoutOf("soon")).toBe(SettingsManager.inMemory().getHttpIdleTimeoutMs());
 	});
 
 	it("passes a very long timeout where pi disables the idle timeout", () => {
-		expect(requestTimeoutMs({ httpIdleTimeoutMs: "disabled" } as PiSettings)).toBe(PI_DEFAULTS.noTimeoutMs);
+		expect(requestTimeoutMs({ httpIdleTimeoutMs: "disabled" } as PiSettings)).toBe(NO_TIMEOUT_MS);
 		expect(requestTimeoutMs({ httpIdleTimeoutMs: "disabled", retry: { provider: { timeoutMs: 5_000 } } } as unknown as PiSettings)).toBe(5_000);
 	});
 
 	it("names a timeout as the footer does", () => {
 		expect(timeoutLabel(300_000)).toBe("5m");
 		expect(timeoutLabel(90_000)).toBe("1m30s");
-		expect(timeoutLabel(PI_DEFAULTS.noTimeoutMs)).toBe("disabled");
+		expect(timeoutLabel(NO_TIMEOUT_MS)).toBe("disabled");
 	});
 });

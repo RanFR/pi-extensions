@@ -15,21 +15,10 @@
 import type { RetryCallbacks, RetryPolicy, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import type { CompactionResult, ExtensionContext, SessionBeforeCompactEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { compact } from "@earendil-works/pi-coding-agent";
-import { type Progress, formatDuration } from "./monitor.ts";
+import { conversationTurn, formatDuration, NO_TIMEOUT_MS } from "@pi-extensions/common";
+import type { Progress } from "./monitor.ts";
 import type { PiSettings } from "./settings.ts";
 import { type StreamSink, tapStream } from "./tap.ts";
-
-/**
- * pi's defaults, for what settings.json leaves out. They are pi's, not this extension's:
- * parity.test.ts holds them to what a SettingsManager of pi answers.
- */
-export const PI_DEFAULTS = {
-	retry: { enabled: true, maxRetries: 3, baseDelayMs: 2_000, maxAgentDelayMs: 60_000 },
-	providerMaxRetryDelayMs: 60_000,
-	httpIdleTimeoutMs: 300_000,
-	/** What pi passes as a request timeout when the idle timeout is disabled. */
-	noTimeoutMs: 2_147_483_647,
-} as const;
 
 /** What pi's `compact()` summarizes: the preparation of the event, in the type pi gives it. */
 export type Preparation = Parameters<typeof compact>[0];
@@ -42,13 +31,7 @@ interface FileLists {
 
 /** The retry policy pi gives its own summary calls: settings.json, else its defaults. */
 export function retryPolicy(settings: PiSettings): RetryPolicy {
-	const retry = settings.retry;
-	return {
-		enabled: retry?.enabled ?? PI_DEFAULTS.retry.enabled,
-		maxRetries: retry?.maxRetries ?? PI_DEFAULTS.retry.maxRetries,
-		baseDelayMs: retry?.baseDelayMs ?? PI_DEFAULTS.retry.baseDelayMs,
-		maxAgentDelayMs: retry?.maxAgentDelayMs ?? PI_DEFAULTS.retry.maxAgentDelayMs,
-	};
+	return conversationTurn(settings).policy;
 }
 
 /**
@@ -56,35 +39,17 @@ export function retryPolicy(settings: PiSettings): RetryPolicy {
  * how long a request may hang, how often the provider layer retries it.
  */
 export function requestOptions(settings: PiSettings, options?: SimpleStreamOptions): SimpleStreamOptions {
-	return {
-		...options,
-		timeoutMs: requestTimeoutMs(settings),
-		maxRetries: settings.retry?.provider?.maxRetries,
-		maxRetryDelayMs: settings.retry?.provider?.maxRetryDelayMs ?? PI_DEFAULTS.providerMaxRetryDelayMs,
-	};
+	return { ...options, ...conversationTurn(settings).request };
 }
 
-/**
- * How long a summary request may hang: the provider timeout of settings.json, else the HTTP
- * idle timeout, which pi replaces by a very long one when it is disabled.
- */
+/** How long a summary request may hang: the provider timeout of settings.json, else the HTTP idle timeout, which pi replaces by a very long one when it is disabled. */
 export function requestTimeoutMs(settings: PiSettings): number {
-	const idleTimeoutMs = httpIdleTimeoutMs(settings.httpIdleTimeoutMs);
-	return settings.retry?.provider?.timeoutMs ?? (idleTimeoutMs === 0 ? PI_DEFAULTS.noTimeoutMs : idleTimeoutMs);
-}
-
-/**
- * settings.json's `httpIdleTimeoutMs` the way pi reads it: a number of milliseconds, that
- * number as text, or "disabled" for none. pi's default when it is none of these.
- */
-export function httpIdleTimeoutMs(value: unknown): number {
-	const asNumber = typeof value === "string" ? (value.trim().toLowerCase() === "disabled" ? 0 : Number(value.trim())) : value;
-	return typeof asNumber === "number" && Number.isFinite(asNumber) && asNumber >= 0 ? Math.floor(asNumber) : PI_DEFAULTS.httpIdleTimeoutMs;
+	return conversationTurn(settings).request.timeoutMs;
 }
 
 /** What the footer calls a request timeout: `5m`, `90s`, or `disabled`. */
 export function timeoutLabel(timeoutMs: number): string {
-	if (timeoutMs >= PI_DEFAULTS.noTimeoutMs) return "disabled";
+	if (timeoutMs >= NO_TIMEOUT_MS) return "disabled";
 	return timeoutMs % 60_000 === 0 ? `${timeoutMs / 60_000}m` : formatDuration(timeoutMs);
 }
 

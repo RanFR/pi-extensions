@@ -15,6 +15,7 @@
  */
 
 import type { Usage } from "@earendil-works/pi-ai";
+import { firstLine, formatDuration, formatInt, formatTokens, truncate } from "@pi-extensions/common";
 import type { Mode } from "./settings.ts";
 
 /** What started the compaction, in pi's words. */
@@ -355,39 +356,7 @@ function ratePerSecond(run: Run, now: number): number | undefined {
 	return Math.max(0, chars - base.chars) / (spanMs / 1000);
 }
 
-/** `45s`, `12m34s`, `2h03m`; negative input reads as `0s`. */
-export function formatDuration(ms: number): string {
-	const seconds = Math.max(0, Math.floor(ms / 1000));
-	if (seconds < 60) return `${seconds}s`;
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}m${String(seconds % 60).padStart(2, "0")}s`;
-	return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
-}
-
-/** `2,081`, with the separator pi's English output uses. */
-export function formatInt(count: number): string {
-	return count.toLocaleString("en-US");
-}
-
-/** A token count as short as it reads: `999`, `86.3k`, `1.2M`. */
-export function formatTokens(count: number): string {
-	if (count < 1_000) return String(count);
-	if (count < 1_000_000) return `${rounded(count / 1_000)}k`;
-	return `${rounded(count / 1_000_000)}M`;
-}
-
-/** One decimal, left out when it is zero. */
-function rounded(value: number): string {
-	const text = value.toFixed(1);
-	return text.endsWith(".0") ? text.slice(0, -2) : text;
-}
-
 /** The first line of `text`, on one line and cut to `max` characters. */
 export function shorten(text: string, max: number = MAX_ERROR_CHARS): string {
-	const line =
-		text
-			.split("\n")
-			.map((part) => part.trim())
-			.find((part) => part !== "") ?? "";
-	return line.length > max ? `${line.slice(0, max - 3)}...` : line;
+	return truncate(firstLine(text), max);
 }

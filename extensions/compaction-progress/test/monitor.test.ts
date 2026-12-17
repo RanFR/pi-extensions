@@ -1,6 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { type CompactionStart, CompactionMonitor, STALL_MS, formatDuration, formatInt, formatTokens, shorten } from "../src/monitor.ts";
+import { type CompactionStart, CompactionMonitor, STALL_MS, shorten } from "../src/monitor.ts";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -238,25 +238,10 @@ describe("CompactionMonitor: what the footer and the report are written from", (
 });
 
 describe("formatting", () => {
-	it("durations", () => {
-		expect(formatDuration(999)).toBe("0s");
-		expect(formatDuration(45_000)).toBe("45s");
-		expect(formatDuration(754_000)).toBe("12m34s");
-		expect(formatDuration(7_381_000)).toBe("2h03m");
-		expect(formatDuration(-5)).toBe("0s");
-	});
-
-	it("token counts", () => {
-		expect(formatTokens(999)).toBe("999");
-		expect(formatTokens(1_000)).toBe("1k");
-		expect(formatTokens(86_300)).toBe("86.3k");
-		expect(formatTokens(1_234_567)).toBe("1.2M");
-		expect(formatInt(2081)).toBe("2,081");
-	});
-
+	// Durations and counts are common's; what is the monitor's is the reason of a retry, cut to the room the footer has.
 	it("the first line of a text, cut", () => {
 		expect(shorten("  \n  Summarization failed: 503  \nmore")).toBe("Summarization failed: 503");
-		expect(shorten("abcdef", 5)).toBe("ab...");
+		expect(shorten("abcdef", 5)).toBe("abcd…");
 		expect(shorten("")).toBe("");
 	});
 });

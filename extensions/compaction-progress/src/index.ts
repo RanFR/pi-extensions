@@ -26,8 +26,8 @@
  * @module
  */
 
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { command, sub } from "@pi-extensions/command-kit";
+import type { ExtensionAPI, ExtensionContext, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { command, report, sub } from "@pi-extensions/command-kit";
 import { type CompactionEnd, CompactionMonitor } from "./monitor.ts";
 import { effectiveSettings, isOverridden, override, type ProgressSettings } from "./settings.ts";
 import { summarize } from "./takeover.ts";
@@ -178,7 +178,7 @@ export default function (pi: ExtensionAPI) {
 					const mode = params.value;
 					override({ mode });
 					const shows = mode === "detailed" ? "what the model writes, as it writes it" : "the time and the phase";
-					tell(ctx, `Compactions show ${shows} from the next one on, until pi exits or is reloaded`);
+					report(ctx, `Compactions show ${shows} from the next one on, until pi exits or is reloaded`, "info");
 				},
 			}),
 			thinking: sub({
@@ -187,11 +187,12 @@ export default function (pi: ExtensionAPI) {
 				run: ({ params }, ctx) => {
 					const on = params.value === "on";
 					override({ summaryThinking: on });
-					tell(
+					report(
 						ctx,
 						on
 							? "The summary is made at the thinking level of the session again"
 							: "The summary is made without thinking in detailed mode, until pi exits or is reloaded",
+						"info",
 					);
 				},
 			}),
@@ -203,11 +204,12 @@ export default function (pi: ExtensionAPI) {
 				run: ({ params }, ctx) => {
 					const stop = params.value === "stop";
 					override({ stopWarming: stop });
-					tell(
+					report(
 						ctx,
 						stop
 							? "Cache refreshes wait until a compaction is over, until pi exits or is reloaded"
 							: "Cache refreshes run during compactions again",
+						"info",
 					);
 				},
 			}),
@@ -221,12 +223,6 @@ export default function (pi: ExtensionAPI) {
 			"Without arguments: the report of the current or last compaction, and the settings in effect.",
 		],
 		examples: ["/compact-progress", "/compact-progress mode detailed", "/compact-progress thinking off", "/compact-progress warming stop"],
-		run: (_args, ctx) => tell(ctx, [monitor.report() ?? "No compaction since pi started.", "", settingsReport()].join("\n")),
+		run: (_args, ctx) => report(ctx, [monitor.report() ?? "No compaction since pi started.", "", settingsReport()].join("\n"), "info"),
 	});
-}
-
-/** Shows `text` where the user reads: as a notification, or on stderr where pi has no UI to notify. */
-function tell(ctx: ExtensionCommandContext, text: string): void {
-	if (ctx.hasUI) ctx.ui.notify(text, "info");
-	else console.error(text);
 }

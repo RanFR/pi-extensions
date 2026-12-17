@@ -6,7 +6,8 @@
 	"description": "在 footer 用一行显示上下文压缩的进度：已用时、所处阶段、已生成的字符数与速度、重试；可选由扩展接管摘要调用以拿到实时进度",
 	"license": "MIT",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0"
+		"@pi-extensions/command-kit": "0.1.0",
+		"@pi-extensions/common": "0.1.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",

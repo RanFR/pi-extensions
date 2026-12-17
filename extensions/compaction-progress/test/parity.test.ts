@@ -1,16 +1,17 @@
 /**
- * The extension repeats what pi puts on its own summary requests, with constants of its own
- * where pi's are not exported. pi is free to change them: this holds the copies to what a
- * SettingsManager of the installed pi answers.
+ * The extension repeats what pi puts on its own summary requests, with one constant of its own
+ * where pi's is not exported. pi is free to change any of it: this holds the extension to what
+ * a SettingsManager of the installed pi answers, with a settings.json pi read itself.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
+import { NO_TIMEOUT_MS } from "@pi-extensions/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PiSettings } from "../src/settings.ts";
-import { PI_DEFAULTS, httpIdleTimeoutMs, requestOptions, requestTimeoutMs, retryPolicy, timeoutLabel } from "../src/takeover.ts";
+import { requestOptions, requestTimeoutMs, retryPolicy, timeoutLabel } from "../src/takeover.ts";
 
 /** A settings.json as a user might write it, with every value the extension repeats. */
 const WRITTEN = {
@@ -25,7 +26,7 @@ let defaults: SettingsManager;
 let configured: SettingsManager;
 
 /** What pi passes where the idle timeout is disabled: sdk.ts of pi replaces zero by this. */
-const idleOrNone = (idleTimeoutMs: number): number => (idleTimeoutMs === 0 ? PI_DEFAULTS.noTimeoutMs : idleTimeoutMs);
+const idleOrNone = (idleTimeoutMs: number): number => (idleTimeoutMs === 0 ? NO_TIMEOUT_MS : idleTimeoutMs);
 
 beforeAll(() => {
 	root = mkdtempSync(join(tmpdir(), "compaction-progress-parity-"));
@@ -47,25 +48,18 @@ afterAll(() => {
 	}
 });
 
-describe("the defaults the extension repeats", () => {
-	it("are the retry policy pi gives its agent", () => {
-		expect(PI_DEFAULTS.retry).toEqual(defaults.getRetrySettings());
+describe("what the extension puts on its own summary requests", () => {
+	it("is the retry policy pi gives its agent, from settings pi read itself", () => {
 		expect(retryPolicy({} as PiSettings)).toEqual(defaults.getRetrySettings());
-	});
-
-	it("are the provider retry delay and the idle timeout pi uses", () => {
-		expect(PI_DEFAULTS.providerMaxRetryDelayMs).toBe(defaults.getProviderRetrySettings().maxRetryDelayMs);
-		expect(PI_DEFAULTS.httpIdleTimeoutMs).toBe(defaults.getHttpIdleTimeoutMs());
-		expect(requestTimeoutMs({} as PiSettings)).toBe(defaults.getHttpIdleTimeoutMs());
-	});
-});
-
-describe("settings.json, read the way pi reads it", () => {
-	it("gives the same retry policy", () => {
 		expect(retryPolicy(configured.getSettings())).toEqual(configured.getRetrySettings());
 	});
 
-	it("gives the same request options", () => {
+	it("is the provider retry delay and the request timeout pi uses", () => {
+		expect(requestOptions({} as PiSettings)).toEqual({
+			timeoutMs: defaults.getHttpIdleTimeoutMs(),
+			maxRetries: defaults.getProviderRetrySettings().maxRetries,
+			maxRetryDelayMs: defaults.getProviderRetrySettings().maxRetryDelayMs,
+		});
 		const ours = requestOptions(configured.getSettings());
 		const provider = configured.getProviderRetrySettings();
 		expect(ours.maxRetries).toBe(provider.maxRetries);
@@ -75,8 +69,7 @@ describe("settings.json, read the way pi reads it", () => {
 		expect(ours.timeoutMs).toBe(60_000);
 	});
 
-	it('gives the same idle timeout, "disabled" included', () => {
-		expect(httpIdleTimeoutMs(WRITTEN.httpIdleTimeoutMs)).toBe(configured.getHttpIdleTimeoutMs());
+	it('reads the idle timeout as pi does, "disabled" included', () => {
 		expect(configured.getHttpIdleTimeoutMs()).toBe(0);
 		const withoutProviderTimeout = { httpIdleTimeoutMs: "disabled" } as PiSettings;
 		expect(requestTimeoutMs(withoutProviderTimeout)).toBe(idleOrNone(configured.getHttpIdleTimeoutMs()));

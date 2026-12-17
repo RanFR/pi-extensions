@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { conversationTurn, NO_TIMEOUT_MS, PI_DEFAULT_THINKING_LEVEL, type PiSettings, SPINNER_FRAMES, SPINNER_FRAME_MS } from "../src/pi-defaults.ts";
@@ -37,7 +40,12 @@ describe("conversationTurn", () => {
 });
 
 describe("what pi does not export", () => {
-	// NO_TIMEOUT_MS: compaction-progress's parity test holds it to the requests pi sends.
+	// The one number: read from the installed pi itself, so that a pi release that changes it fails here.
+	it("passes no timeout at all where the idle timeout is disabled, as pi's sdk does", () => {
+		const sdk = readFileSync(join(dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"))), "core", "sdk.js"), "utf8");
+		expect(sdk).toContain(`httpIdleTimeoutMs === 0 ? ${NO_TIMEOUT_MS} : httpIdleTimeoutMs`);
+	});
+
 	// PI_DEFAULT_THINKING_LEVEL: session-clear's integration test starts a real session and fails when pi starts it on another level.
 	it("starts a session on the thinking level pi starts it on", () => {
 		expect(PI_DEFAULT_THINKING_LEVEL).toBe("medium");

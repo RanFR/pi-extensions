@@ -20,7 +20,7 @@ export interface Turn {
 	/** Retry of a turn that failed on a transient error. */
 	policy: RetryPolicy;
 	/** Request options pi adds for the agent loop: how long a request may hang, how often the provider layer retries it. */
-	request: Pick<SimpleStreamOptions, "maxRetries" | "maxRetryDelayMs" | "timeoutMs">;
+	request: Required<Pick<SimpleStreamOptions, "maxRetryDelayMs" | "timeoutMs">> & Pick<SimpleStreamOptions, "maxRetries">;
 }
 
 /** The settings as an extension reads them: `pi.getSettings()`. */
