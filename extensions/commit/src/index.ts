@@ -21,10 +21,11 @@
  * @module
  */
 
-import { DEFAULT_MAX_AGENT_RETRY_DELAY_MS, retryAssistantCall, uuidv7, type RetryPolicy, type SimpleStreamOptions } from "@earendil-works/pi-ai";
-import { type ExtensionAPI, type ExtensionCommandContext, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { retryAssistantCall, uuidv7 } from "@earendil-works/pi-ai";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
-import { command, sub } from "@pi-extensions/command-kit";
+import { command, report, sub } from "@pi-extensions/command-kit";
+import { conversationTurn, messageOf, type Turn } from "@pi-extensions/common";
 import {
 	commit,
 	isSecretPath,
@@ -52,12 +53,6 @@ const WIDGET_KEY = "commit-proposal";
 
 /** The user cancelled the model call. Nothing was committed. */
 class CancelledError extends Error {}
-
-/** Reports through a notification, or on stderr where there is no UI (print and JSON modes). */
-function notify(ctx: ExtensionCommandContext, message: string, type: "info" | "warning" | "error"): void {
-	if (ctx.hasUI) ctx.ui.notify(message, type);
-	else console.error(message);
-}
 
 /** Names the files that were left out because they look like secrets; empty when there are none. */
 function secretNote(skipped: readonly string[]): string {
@@ -144,45 +139,6 @@ async function generateMessage(ctx: ExtensionCommandContext, input: CommitInput,
 	}
 }
 
-/** How pi sends a conversation turn and retries it; /commit shares both. */
-interface Turn {
-	/** Retry of a turn that failed on a transient error. */
-	policy: RetryPolicy;
-	/** Request options pi adds for the agent loop. */
-	request: Pick<SimpleStreamOptions, "maxRetries" | "maxRetryDelayMs" | "timeoutMs">;
-}
-
-/** pi's defaults, read from SettingsManager.inMemory() so they stay in sync with pi. */
-const PI_DEFAULTS = SettingsManager.inMemory();
-const DEFAULT_RETRY = PI_DEFAULTS.getRetrySettings();
-const DEFAULT_HTTP_IDLE_TIMEOUT_MS = PI_DEFAULTS.getHttpIdleTimeoutMs();
-const DEFAULT_MAX_RETRY_DELAY_MS = 60_000;
-
-/**
- * Reads from the settings how pi sends a conversation turn and retries it, so /commit
- * waits as long as a turn does and gives up when a turn would. pi adds the request
- * options for the agent loop only; an extension call has to pass them itself.
- */
-function conversationTurn(settings: ReturnType<ExtensionAPI["getSettings"]>): Turn {
-	const retry = settings.retry;
-	const idle = settings.httpIdleTimeoutMs;
-	const httpIdleTimeoutMs = typeof idle === "number" ? idle : idle === "disabled" ? 0 : DEFAULT_HTTP_IDLE_TIMEOUT_MS;
-	return {
-		policy: {
-			enabled: retry?.enabled ?? DEFAULT_RETRY.enabled,
-			maxRetries: retry?.maxRetries ?? DEFAULT_RETRY.maxRetries,
-			baseDelayMs: retry?.baseDelayMs ?? DEFAULT_RETRY.baseDelayMs,
-			maxAgentDelayMs: retry?.maxAgentDelayMs ?? DEFAULT_RETRY.maxAgentDelayMs ?? DEFAULT_MAX_AGENT_RETRY_DELAY_MS,
-		},
-		request: {
-			timeoutMs: retry?.provider?.timeoutMs ?? (httpIdleTimeoutMs === 0 ? 2147483647 : httpIdleTimeoutMs),
-			// pi retries a turn itself, so the SDK stays at 0 unless `retry.provider.maxRetries` says otherwise.
-			maxRetries: retry?.provider?.maxRetries,
-			maxRetryDelayMs: retry?.provider?.maxRetryDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS,
-		},
-	};
-}
-
 /** Shows the files and the proposed message above the editor, where they stay visible during the review dialog. */
 function showProposal(ctx: ExtensionCommandContext, files: readonly FileChange[], skipped: readonly string[], message: string): void {
 	ctx.ui.setWidget(WIDGET_KEY, (_tui, theme) => {
@@ -232,7 +188,7 @@ async function reviewMessage(
 				try {
 					message = parseMessage(edited);
 				} catch (error) {
-					notify(ctx, error instanceof Error ? error.message : String(error), "error");
+					report(ctx, messageOf(error), "error");
 				}
 				show();
 			} else if (choice === REVIEW_CHOICES[2]) {
@@ -244,7 +200,7 @@ async function reviewMessage(
 				});
 				show();
 			} else {
-				notify(ctx, "Commit cancelled", "info");
+				report(ctx, "Commit cancelled", "info");
 				return undefined;
 			}
 		}
@@ -275,7 +231,7 @@ async function runCommit(
 	const files = await stagedFiles(exec, root);
 	if (files.length === 0) {
 		const note = secretNote(skipped);
-		notify(ctx, note ? `Nothing to commit\n${note}` : "Nothing to commit", "info");
+		report(ctx, note ? `Nothing to commit\n${note}` : "Nothing to commit", "info");
 		return;
 	}
 
@@ -311,7 +267,7 @@ async function runCommit(
 		if (!result.ok) throw new Error(`git commit failed:\n${result.output}`);
 		committed = true;
 		const lines = [`Committed ${result.hash}: ${message.split("\n")[0] ?? message}`, secretNote(skipped)];
-		notify(ctx, lines.filter(Boolean).join("\n"), "info");
+		report(ctx, lines.filter(Boolean).join("\n"), "info");
 	} finally {
 		if (autoStaged && !committed) {
 			await unstageAll(exec, root).catch(() => {});
@@ -326,10 +282,10 @@ export default function (pi: ExtensionAPI) {
 			await runCommit(pi.exec, { review, instructions: instructions ?? "" }, ctx, conversationTurn(pi.getSettings()));
 		} catch (error) {
 			if (error instanceof CancelledError) {
-				notify(ctx, `Commit ${error.message}`, "info");
+				report(ctx, `Commit ${error.message}`, "info");
 				return;
 			}
-			notify(ctx, `/commit failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+			report(ctx, `/commit failed: ${messageOf(error)}`, "error");
 		}
 	};
 	const instructions = { name: "instructions", description: "What the message should say, or leave out", optional: true } as const;

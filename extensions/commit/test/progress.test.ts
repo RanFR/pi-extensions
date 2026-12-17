@@ -61,7 +61,7 @@ describe("startStatus", () => {
 		vi.advanceTimersByTime(65_000);
 		expect(status.elapsed()).toBe("1m05s");
 		vi.advanceTimersByTime(3_596_000);
-		expect(status.elapsed()).toBe("61m01s");
+		expect(status.elapsed()).toBe("1h01m");
 		expect(statuses).toEqual([]);
 	});
 
@@ -112,7 +112,7 @@ describe("startStatus", () => {
 		const { ctx, lines } = makeCtx("rpc", true);
 		const status = startStatus(ctx, "waiting for the model");
 		status.retry(2, 3, 1_000, "x".repeat(100));
-		expect(lines().at(-1)).toBe(`commit: retry 2/3 in 1s: ${"x".repeat(57)}...`);
+		expect(lines().at(-1)).toBe(`commit: retry 2/3 in 1s: ${"x".repeat(59)}…`);
 		status.stop();
 	});
 

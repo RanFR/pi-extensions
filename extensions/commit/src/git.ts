@@ -9,21 +9,16 @@
  */
 
 import type { ExecOptions, ExecResult } from "@earendil-works/pi-coding-agent";
+import { type ExecFn, DIFF_FLAGS, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "@pi-extensions/common";
 
-/** pi.exec, injected so these helpers can be exercised outside pi. */
-export type ExecFn = (command: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
-
-/** Read-only commands must not hang. */
-const READ_TIMEOUT_MS = 30_000;
+// pi.exec, injected so these helpers can be exercised outside pi.
+export type { ExecFn } from "@pi-extensions/common";
 /** Hooks can run for minutes: pi's own pre-commit runs the whole check. */
 const COMMIT_TIMEOUT_MS = 10 * 60_000;
 /** Diffs can be huge; cap well below pi.exec's 256 MiB default. */
 const DIFF_MAX_BUFFER = 32 * 1024 * 1024;
 /** Commit output (hook logs) rarely exceeds this. */
 const COMMIT_MAX_BUFFER = 4 * 1024 * 1024;
-/** Unquoted paths keep non-ASCII file names readable. */
-const GIT_ARGS = ["-c", "core.quotePath=false"];
-const DIFF_FLAGS = ["--no-color", "--no-ext-diff", "--no-textconv"];
 
 /** One staged file. */
 export interface FileChange {
@@ -40,7 +35,7 @@ export type CommitResult = { ok: true; hash: string } | { ok: false; output: str
 
 /** Runs git at the repository root. */
 async function git(exec: ExecFn, root: string, args: string[], options?: ExecOptions): Promise<ExecResult> {
-	return exec("git", [...GIT_ARGS, ...args], {
+	return exec("git", [...UNQUOTED_PATHS, ...args], {
 		cwd: root,
 		timeout: READ_TIMEOUT_MS,
 		...options,

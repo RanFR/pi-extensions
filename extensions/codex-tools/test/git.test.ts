@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DIFF_FLAGS } from "@pi-extensions/common";
 import { gitArguments } from "./fake-host.ts";
 import { commitTitle, defaultBranch, getWorkingTreeDiff, isGitRepo, localBranches, mergeBase, type ExecFn } from "../src/git.ts";
 
@@ -28,6 +29,8 @@ function fakeExec(answer: (git: string[]) => Answer) {
 }
 
 const CWD = "/repo";
+/** The diff flags getWorkingTreeDiff passes: the ones of every diff in the repository, and the two that keep submodules short. */
+const FLAGS = [...DIFF_FLAGS, "--submodule=short", "--ignore-submodules=dirty"];
 const IS_A_REPO: Answer = { stdout: "true\n" };
 
 describe("repository questions", () => {
@@ -100,7 +103,6 @@ describe("getWorkingTreeDiff", () => {
 		});
 
 		// Hooks never run, and no repository-configured diff driver either.
-		const FLAGS = ["--no-color", "--no-textconv", "--no-ext-diff", "--submodule=short", "--ignore-submodules=dirty"];
 		for (const call of git.calls) expect(call.options).toMatchObject({ cwd: CWD, timeout: 30_000 });
 		for (const call of git.calls.filter((the) => the.git[0] === "diff")) expect(call.git).toEqual(expect.arrayContaining(FLAGS));
 		// Diffs may be huge: they get a buffer of their own; the file listing does not.
@@ -130,10 +132,7 @@ describe("getWorkingTreeDiff", () => {
 		});
 
 		expect(await getWorkingTreeDiff(git.exec, CWD)).toEqual({ ok: true, diff: "staged\nunstaged\n", warnings: [] });
-		expect(git.ran().slice(2, 4)).toEqual([
-			"diff --cached --no-color --no-textconv --no-ext-diff --submodule=short --ignore-submodules=dirty",
-			"diff --no-color --no-textconv --no-ext-diff --submodule=short --ignore-submodules=dirty",
-		]);
+		expect(git.ran().slice(2, 4)).toEqual([`diff --cached ${FLAGS.join(" ")}`, `diff ${FLAGS.join(" ")}`]);
 	});
 
 	it("reports which git step failed, by name", async () => {

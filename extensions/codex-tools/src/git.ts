@@ -11,6 +11,8 @@
  * @module
  */
 
+import { DIFF_FLAGS as TEXT_DIFF_FLAGS, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "@pi-extensions/common";
+
 /** Outcome of a single {@link runGit} invocation. */
 interface GitResult {
 	/** Standard output of the git command. */
@@ -53,8 +55,6 @@ export interface WorkingTreeDiff {
 	warnings: string[];
 }
 
-/** Wall-clock limit (in milliseconds) for each git invocation. */
-const GIT_TIMEOUT_MS = 30_000;
 /** Diffs can be huge; cap well below pi.exec's 256 MiB default. */
 const DIFF_MAX_BUFFER = 8 * 1024 * 1024;
 /** Maximum concurrent `git diff --no-index` processes for untracked files. */
@@ -65,7 +65,7 @@ const UNTRACKED_DIFF_CONCURRENCY = 8;
  * listed unquoted: with git's default quoting, a name outside ASCII comes back as
  * `"\346\226\260.txt"`, which as a path names nothing.
  */
-const BASE_ARGS = ["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false"];
+const BASE_ARGS = ["-c", "core.hooksPath=/dev/null", ...UNQUOTED_PATHS];
 
 /**
  * Runs one git command with the shared timeout and hook-disable flags.
@@ -78,7 +78,7 @@ const BASE_ARGS = ["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false
 async function runGit(exec: ExecFn, cwd: string, args: string[]): Promise<GitResult> {
 	const result = await exec("git", [...BASE_ARGS, ...args], {
 		cwd,
-		timeout: GIT_TIMEOUT_MS,
+		timeout: READ_TIMEOUT_MS,
 	});
 	return { stdout: result.stdout, stderr: result.stderr, code: result.code };
 }
@@ -89,7 +89,7 @@ export async function isGitRepo(exec: ExecFn, cwd: string): Promise<boolean> {
 }
 
 /** Normalizing flags applied to every `git diff` invocation. */
-const DIFF_FLAGS = ["--no-color", "--no-textconv", "--no-ext-diff", "--submodule=short", "--ignore-submodules=dirty"];
+const DIFF_FLAGS = [...TEXT_DIFF_FLAGS, "--submodule=short", "--ignore-submodules=dirty"];
 
 /**
  * Best-effort default branch detection: origin's HEAD first, then local
@@ -160,7 +160,7 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<({ 
 	let tracked: string;
 	const head = await exec("git", [...BASE_ARGS, "diff", "HEAD", ...DIFF_FLAGS], {
 		cwd,
-		timeout: GIT_TIMEOUT_MS,
+		timeout: READ_TIMEOUT_MS,
 		maxBuffer: DIFF_MAX_BUFFER,
 	});
 	if (head.code === 0 || head.code === 1) {
@@ -169,12 +169,12 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<({ 
 		// Unborn HEAD (fresh repo): fall back to index + worktree diff.
 		const staged = await exec("git", [...BASE_ARGS, "diff", "--cached", ...DIFF_FLAGS], {
 			cwd,
-			timeout: GIT_TIMEOUT_MS,
+			timeout: READ_TIMEOUT_MS,
 			maxBuffer: DIFF_MAX_BUFFER,
 		});
 		const unstaged = await exec("git", [...BASE_ARGS, "diff", ...DIFF_FLAGS], {
 			cwd,
-			timeout: GIT_TIMEOUT_MS,
+			timeout: READ_TIMEOUT_MS,
 			maxBuffer: DIFF_MAX_BUFFER,
 		});
 		if (staged.code !== 0 && staged.code !== 1) {
@@ -207,7 +207,7 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<({ 
 				// git diff --no-index exits 1 when differences exist; that is success here.
 				const result = await exec("git", [...BASE_ARGS, "diff", ...DIFF_FLAGS, "--no-index", "--", "/dev/null", file], {
 					cwd,
-					timeout: GIT_TIMEOUT_MS,
+					timeout: READ_TIMEOUT_MS,
 					maxBuffer: DIFF_MAX_BUFFER,
 				});
 				if (result.code === 0 || result.code === 1) {

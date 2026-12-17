@@ -12,14 +12,12 @@
 
 import { type ExtensionCommandContext, keyText } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, isKeyRelease, type Keybinding } from "@earendil-works/pi-tui";
+import { formatDuration, firstLine, SPINNER_FRAMES, SPINNER_FRAME_MS, truncate } from "@pi-extensions/common";
 
 /** The key that cancels a step. It interrupts a running agent turn as well. */
 const INTERRUPT: Keybinding = "app.interrupt";
 /** Every step of /commit reports through the same footer status. */
 const STATUS_KEY = "commit";
-/** The frames and the pace of pi's own working indicator. */
-const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const FRAME_MS = 80;
 /** The footer line is shared with other extensions, so a reason is cut to this length. */
 const MAX_REASON_CHARS = 60;
 
@@ -79,7 +77,7 @@ export function startStatus(ctx: ExtensionCommandContext, text: string, options?
 		if (stopped || !ctx.hasUI) return;
 		let line = `commit: ${body()}`;
 		if (paint) {
-			const spinner = paint.fg("accent", FRAMES[frame % FRAMES.length] ?? "");
+			const spinner = paint.fg("accent", SPINNER_FRAMES[frame % SPINNER_FRAMES.length] ?? "");
 			line = `${spinner} ${paint.fg("muted", "commit:")} ${body()} ${paint.fg("dim", `(${elapsed()})`)}${hint}`;
 		}
 		if (line === shown) return;
@@ -116,7 +114,7 @@ export function startStatus(ctx: ExtensionCommandContext, text: string, options?
 		timer = setInterval(() => {
 			frame++;
 			show();
-		}, FRAME_MS);
+		}, SPINNER_FRAME_MS);
 	}
 	return status;
 }
@@ -143,19 +141,7 @@ export function listenForInterrupt(ctx: ExtensionCommandContext, onInterrupt: ()
 	};
 }
 
-/** `12s`, and from a minute on `2m05s`. */
-function formatDuration(ms: number): string {
-	const seconds = Math.max(0, Math.floor(ms / 1000));
-	if (seconds < 60) return `${seconds}s`;
-	return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
-}
-
 /** The first line of `text`, on one line and cut to the room the footer has. */
 function shorten(text: string): string {
-	const firstLine =
-		text
-			.split("\n")
-			.find((line) => line.trim() !== "")
-			?.trim() ?? "";
-	return firstLine.length > MAX_REASON_CHARS ? `${firstLine.slice(0, MAX_REASON_CHARS - 3)}...` : firstLine;
+	return truncate(firstLine(text), MAX_REASON_CHARS);
 }
