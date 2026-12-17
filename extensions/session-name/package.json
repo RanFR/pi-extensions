@@ -1,12 +1,12 @@
 {
 	"name": "session-name",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"private": true,
 	"type": "module",
 	"description": "新会话收到首条提示词后，用一次模型调用总结其内容并为会话命名；/session-name 可按已有对话重新命名或临时开关",
 	"license": "MIT",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0",
+		"@pi-extensions/command-kit": "0.2.0",
 		"@pi-extensions/common": "0.1.0"
 	},
 	"peerDependencies": {

@@ -1,12 +1,12 @@
 {
 	"name": "todo",
-	"version": "0.1.4",
+	"version": "0.1.5",
 	"private": true,
 	"type": "module",
 	"description": "todo 工具（list / add / set / toggle / clear）与 /todos 命令；状态存于 session entries",
 	"license": "MIT",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0"
+		"@pi-extensions/command-kit": "0.2.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",

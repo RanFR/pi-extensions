@@ -1,12 +1,12 @@
 {
 	"name": "prompt-loop",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"private": true,
 	"type": "module",
 	"description": "pi 定时循环执行扩展：按固定间隔检测空闲状态并重复执行给定提示词，支持最大次数与最长运行时间限制",
 	"license": "MIT",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0",
+		"@pi-extensions/command-kit": "0.2.0",
 		"@pi-extensions/common": "0.1.0"
 	},
 	"peerDependencies": {

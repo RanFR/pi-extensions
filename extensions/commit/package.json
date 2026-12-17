@@ -1,12 +1,12 @@
 {
 	"name": "commit",
-	"version": "0.1.4",
+	"version": "0.1.5",
 	"private": true,
 	"type": "module",
 	"description": "/commit：单次模型调用生成 Conventional Commits 消息并提交；/commit check 先审阅再决定",
 	"license": "MIT",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0",
+		"@pi-extensions/command-kit": "0.2.0",
 		"@pi-extensions/common": "0.1.0"
 	},
 	"peerDependencies": {

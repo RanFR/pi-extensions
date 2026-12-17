@@ -1,12 +1,12 @@
 {
 	"name": "codex-tools",
-	"version": "0.2.2",
+	"version": "0.2.3",
 	"private": true,
 	"type": "module",
 	"description": "从 codex CLI 移植的 /init、/diff、/review、/recap 斜杠命令",
 	"license": "Apache-2.0",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0",
+		"@pi-extensions/command-kit": "0.2.0",
 		"@pi-extensions/common": "0.1.0"
 	},
 	"peerDependencies": {

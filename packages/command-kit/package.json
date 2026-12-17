@@ -1,6 +1,6 @@
 {
 	"name": "@pi-extensions/command-kit",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"description": "pi 扩展的斜杠命令定义：由一份声明式定义生成参数解析、帮助、出错提示、补全与 / 菜单描述",

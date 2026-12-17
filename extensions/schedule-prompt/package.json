@@ -1,6 +1,6 @@
 {
 	"name": "schedule-prompt",
-	"version": "0.7.15",
+	"version": "0.7.16",
 	"private": true,
 	"type": "module",
 	"description": "Pi's Heartbeat - A pi extension for scheduling recurring and one-shot main agent or background prompts with cron-like functionality",
@@ -10,7 +10,7 @@
 	],
 	"license": "MIT",
 	"dependencies": {
-		"@pi-extensions/command-kit": "0.1.0",
+		"@pi-extensions/command-kit": "0.2.0",
 		"@pi-extensions/common": "0.1.0",
 		"croner": "10.0.1",
 		"nanoid": "5.1.16"
