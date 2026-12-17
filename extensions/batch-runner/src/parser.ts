@@ -13,11 +13,12 @@
  *   non-empty line = title; remaining non-empty lines = prompt body; when an
  *   entry is a single line, the title doubles as the prompt;
  * - After a bare marker line (marker with no title) and before the title line,
- *   reserved `key: value` field lines are allowed: `name` has semantics
- *   (explicit session naming, only for bare-marker "new" entries; a `name` on a
- *   "continue" task or an empty value is an error; the last `name` wins). All
- *   other keys are reserved for future extension and ignored. `key: value` lines
- *   appearing after the title is decided are treated as prompt body, so regular
+ *   `key: value` field lines are allowed: `name` has semantics (explicit session
+ *   naming, only for bare-marker "new" entries; a `name` on a "continue" task or an
+ *   empty value is an error; the last `name` wins). The fields of a possible later
+ *   version (`model`, `timeout`, `retries`, `max-turns`, `on-exhaust`) are refused:
+ *   a setting that reads as one and applies to nothing must be noticed. `key: value`
+ *   lines appearing after the title is decided are treated as prompt body, so regular
  *   text is never swallowed;
  * - Blank lines in the prompt body are preserved; the body is trimmed at both
  *   ends; CRLF/LF both work; zero parsed tasks is an error.
@@ -27,7 +28,7 @@ import { ManifestParseError, type BatchTask, type TaskMode } from "./types.ts";
 
 export { ManifestParseError };
 
-/** v1 reserved fields: ignored only between a bare marker line and the title line. */
+/** Fields a later version may give a meaning, refused until it does: between a bare marker line and the title line only. */
 const RESERVED_FIELD_KEYS = new Set(["model", "timeout", "retries", "max-turns", "on-exhaust"]);
 
 const MARKER_RE = /^\s*\[(new|continue)\]\s*(.*)$/i;
@@ -106,8 +107,11 @@ function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | un
 				}
 				const fieldMatch = FIELD_LINE_RE.exec(line);
 				if (fieldMatch && RESERVED_FIELD_KEYS.has(fieldMatch[1] ?? "")) {
-					cursor++; // Reserved field: ignore.
-					continue;
+					// Ignored until now, which let a setting that applies to nothing go unnoticed.
+					throw new ManifestParseError(
+						`Task ${oneBasedIndex}: the field "${fieldMatch[1]}:" is not supported; only "name:" is`,
+						oneBasedIndex,
+					);
 				}
 				if (fieldMatch && fieldMatch[1] === "name") {
 					const value = (fieldMatch[2] ?? "").trim();

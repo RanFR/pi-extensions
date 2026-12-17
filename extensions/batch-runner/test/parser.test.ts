@@ -72,10 +72,14 @@ describe("parseManifest", () => {
 		expect(tasks[1]!.index).toBe(2);
 	});
 
-	it("ignores reserved-field lines after a bare marker (reserved for future extensions)", () => {
-		const tasks = parseManifest("---\n[new]\nmodel: glm-5.3\ntimeout: 120\n重构导入模块\n正文\n");
-		expect(tasks[0]!.title).toBe("重构导入模块");
-		expect(tasks[0]!.prompt).toBe("正文");
+	it("refuses the fields of a possible later version after a bare marker, instead of ignoring them", () => {
+		// Ignored until now: a `retries:` that applied to nothing read as a setting that was in force.
+		for (const field of ["model", "timeout", "retries", "max-turns", "on-exhaust"]) {
+			expect(() => parseManifest(`---\n[new]\n${field}: 1\n重构导入模块\n正文\n`), field).toThrow(ManifestParseError);
+		}
+		expect(() => parseManifest("---\n[new]\nretries: 3\n重构导入模块\n正文\n")).toThrow(
+			'Task 1: the field "retries:" is not supported; only "name:" is',
+		);
 	});
 
 	it("captures a name: field after a bare marker as the session name (title and prompt unaffected)", () => {
