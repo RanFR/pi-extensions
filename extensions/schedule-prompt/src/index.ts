@@ -189,17 +189,18 @@ export default function (pi: ExtensionAPI) {
 						}
 					};
 					await ctx.ui.custom<void>(
-						(tui, theme, _kb, done) =>
-							new JobsView(
+						(tui, theme, keybindings, done) =>
+							new JobsView({
 								storage,
 								scheduler,
-								mySessionId,
-								wrappedRunAdd,
-								(message) => ctx.ui.notify(message, "error"),
+								sessionId: mySessionId,
+								runAdd: wrappedRunAdd,
+								notify: (message) => ctx.ui.notify(message, "error"),
 								theme,
-								() => tui.requestRender(),
-								() => done(undefined),
-							),
+								keybindings,
+								requestRender: () => tui.requestRender(),
+								done: () => done(undefined),
+							}),
 						{
 							overlay: true,
 							// Dock at the bottom of the screen: the menu this opens from and the

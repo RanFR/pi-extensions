@@ -2,10 +2,13 @@
  * JobsView — single TUI overlay that consolidates view + add + toggle + remove
  * + cleanup for scheduled prompts. Foreign-session jobs render read-only in a
  * separate group; actions (t/x/c) ignore them.
+ *
+ * Keys: the arrow keys and the cancel key are the host's `tui.select.*` bindings, read off
+ * the keybindings pi hands over; the single letters of the actions are this view's own.
  */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { type Component, matchesKey } from "@earendil-works/pi-tui";
+import { type Component, type KeybindingsManager, matchesKey } from "@earendil-works/pi-tui";
 import { CronScheduler } from "../scheduler.ts";
 import type { CronStorage } from "../storage.ts";
 import type { CronJob } from "../types.ts";
@@ -17,6 +20,23 @@ const NAME_W = 18;
 const SCHED_W = 16;
 const PROMPT_W = 30;
 
+/** What the Jobs view needs from the command that opens it. */
+export interface JobsViewOptions {
+	storage: CronStorage;
+	scheduler: CronScheduler;
+	/** Session the view belongs to; the jobs bound to another session are listed read-only. */
+	sessionId: string | undefined;
+	/** Opens the add flow. The view waits for it and reads the store again when it returns. */
+	runAdd: () => Promise<void>;
+	/** Reports what went wrong in the add flow. */
+	notify: (message: string) => void;
+	theme: Theme;
+	/** The host's key configuration, for the arrow keys and the cancel key. */
+	keybindings: KeybindingsManager;
+	requestRender: () => void;
+	done: () => void;
+}
+
 export class JobsView implements Component {
 	private readonly storage: CronStorage;
 	private readonly scheduler: CronScheduler;
@@ -24,6 +44,7 @@ export class JobsView implements Component {
 	private readonly runAdd: () => Promise<void>;
 	private readonly notify: (message: string) => void;
 	private readonly theme: Theme;
+	private readonly keybindings: KeybindingsManager;
 	private readonly requestRender: () => void;
 	private readonly done: () => void;
 	private mine: CronJob[] = [];
@@ -31,24 +52,16 @@ export class JobsView implements Component {
 	private selectedIndex = 0;
 	private confirm: ConfirmState | null = null;
 
-	constructor(
-		storage: CronStorage,
-		scheduler: CronScheduler,
-		mySessionId: string | undefined,
-		runAdd: () => Promise<void>,
-		notify: (message: string) => void,
-		theme: Theme,
-		requestRender: () => void,
-		done: () => void,
-	) {
-		this.storage = storage;
-		this.scheduler = scheduler;
-		this.mySessionId = mySessionId;
-		this.runAdd = runAdd;
-		this.notify = notify;
-		this.theme = theme;
-		this.requestRender = requestRender;
-		this.done = done;
+	constructor(options: JobsViewOptions) {
+		this.storage = options.storage;
+		this.scheduler = options.scheduler;
+		this.mySessionId = options.sessionId;
+		this.runAdd = options.runAdd;
+		this.notify = options.notify;
+		this.theme = options.theme;
+		this.keybindings = options.keybindings;
+		this.requestRender = options.requestRender;
+		this.done = options.done;
 		this.refresh();
 	}
 
@@ -92,21 +105,21 @@ export class JobsView implements Component {
 			this.refresh();
 			return;
 		}
-		if (matchesKey(data, "n") || matchesKey(data, "escape")) {
+		if (matchesKey(data, "n") || this.keybindings.matches(data, "tui.select.cancel")) {
 			this.confirm = null;
 		}
 	}
 
 	private handleNormalInput(data: string): void {
-		if (matchesKey(data, "q") || matchesKey(data, "escape")) {
+		if (matchesKey(data, "q") || this.keybindings.matches(data, "tui.select.cancel")) {
 			this.done();
 			return;
 		}
-		if (matchesKey(data, "up")) {
+		if (this.keybindings.matches(data, "tui.select.up")) {
 			if (this.selectedIndex > 0) this.selectedIndex--;
 			return;
 		}
-		if (matchesKey(data, "down")) {
+		if (this.keybindings.matches(data, "tui.select.down")) {
 			const max = this.mine.length + this.foreign.length - 1;
 			if (this.selectedIndex < max) this.selectedIndex++;
 			return;

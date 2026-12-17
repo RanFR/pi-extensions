@@ -15,7 +15,7 @@
  */
 import { type JsonObject, type JsonValue, StringEnum } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionToolContext, keyHint, rawKeyHint, type Theme } from "@earendil-works/pi-coding-agent";
-import { Editor, type EditorTheme, getKeybindings, Key, Text, matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { Editor, type EditorTheme, Key, Text, matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
 /** A normalized, user-visible option of a question. */
@@ -459,7 +459,7 @@ function askSingleChoice(
 		{ id: "other", label: otherLabel, value: "__other__", isOther: true },
 	];
 
-	return ctx.ui.custom<AskAnswer | null>((tui, theme, _kb, done) => {
+	return ctx.ui.custom<AskAnswer | null>((tui, theme, keybindings, done) => {
 		const finish = connectAbortSignal<AskAnswer | null>(signal, done);
 		let optionIndex = 0;
 		let editMode = false;
@@ -478,7 +478,9 @@ function askSingleChoice(
 		}
 
 		function handleInput(data: string) {
-			const kb = getKeybindings();
+			// The host's configuration, as pi hands it to the dialog: what the keys are set to is
+			// pi's to know, not this package's copy of the defaults.
+			const kb = keybindings;
 			if (editMode) {
 				if (kb.matches(data, "tui.select.cancel")) {
 					editMode = false;
@@ -591,7 +593,7 @@ function askMultiChoice(
 	};
 	const allItems: DisplayOption[] = [...choiceItems, { id: "other", label: otherLabel, value: "__other__", isOther: true }, submitItem];
 
-	return ctx.ui.custom<AskAnswer[] | null>((tui, theme, _kb, done) => {
+	return ctx.ui.custom<AskAnswer[] | null>((tui, theme, keybindings, done) => {
 		const finish = connectAbortSignal<AskAnswer[] | null>(signal, done);
 		let optionIndex = 0;
 		let editMode = false;
@@ -631,7 +633,7 @@ function askMultiChoice(
 		}
 
 		function handleInput(data: string) {
-			const kb = getKeybindings();
+			const kb = keybindings;
 			if (editMode) {
 				if (kb.matches(data, "tui.select.cancel")) {
 					editMode = false;

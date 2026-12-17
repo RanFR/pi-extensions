@@ -6,10 +6,11 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import { getKeybindings, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { CronScheduler } from "../src/scheduler.ts";
 import type { CronStorage } from "../src/storage.ts";
 import type { CronJob } from "../src/types.ts";
-import { JobsView } from "../src/ui/jobs-view.ts";
+import { type JobsViewOptions, JobsView } from "../src/ui/jobs-view.ts";
 
 // The view only needs the scheduler's statics; keep the real subagent runner out of the test.
 vi.mock("../src/subagent.ts", () => ({ runSubagentOnce: vi.fn() }));
@@ -27,7 +28,7 @@ const mine = () => job({ id: "mine", name: "Mine", session: "me" });
 const shared = () => job({ id: "shared", name: "Shared" });
 const foreign = () => job({ id: "foreign", name: "Foreign", session: "someone-else" });
 
-function mount(jobs: CronJob[], runAdd: () => Promise<void> = async () => {}) {
+function mount(jobs: CronJob[], runAdd: () => Promise<void> = async () => {}, keybindings = getKeybindings()) {
 	// A mutable store, like the real CronStorage: a removal is visible to the next render.
 	const store = [...jobs];
 	const storage = {
@@ -56,16 +57,17 @@ function mount(jobs: CronJob[], runAdd: () => Promise<void> = async () => {}) {
 	};
 	const requestRender = vi.fn();
 	const done = vi.fn();
-	const view = new JobsView(
-		storage as unknown as CronStorage,
-		scheduler as unknown as CronScheduler,
-		"me",
+	const view = new JobsView({
+		storage: storage as unknown as CronStorage,
+		scheduler: scheduler as unknown as CronScheduler,
+		sessionId: "me",
 		runAdd,
 		notify,
-		theme as unknown as ConstructorParameters<typeof JobsView>[5],
+		theme: theme as unknown as JobsViewOptions["theme"],
+		keybindings,
 		requestRender,
 		done,
-	);
+	});
 	/** The rendered lines that mention `name`. */
 	const rowsOf = (name: string) => view.render(120).filter((line) => line.includes(name));
 	const lines = () => view.render(120);
@@ -114,6 +116,22 @@ describe("JobsView", () => {
 		view.handleInput(UP); // already at the top: stays there
 		expect(rowsOf("Mine")[0]).toMatch(/^ ▶ /);
 		expect(requestRender).not.toHaveBeenCalled();
+	});
+
+	it("takes the arrow keys and the cancel key from the keybindings it is given", () => {
+		// A host with rebound keys: up is `w`, cancel is Ctrl+J. The defaults must no longer decide.
+		const bound: Partial<KeybindingsManager> = {
+			matches: (data: string, keybinding: string) =>
+				(keybinding === "tui.select.up" && data === "w") || (keybinding === "tui.select.cancel" && data === "\n"),
+		};
+		const { view, done, rowsOf } = mount([mine(), shared()], undefined, bound as KeybindingsManager);
+		view.handleInput(DOWN);
+		view.handleInput("w");
+		expect(rowsOf("Mine")[0]).toMatch(/^ ▶ /);
+		view.handleInput("\x1b");
+		expect(done).not.toHaveBeenCalled();
+		view.handleInput("\n");
+		expect(done).toHaveBeenCalledOnce();
 	});
 
 	it("t toggles the selected own job in storage and reschedules it", () => {
