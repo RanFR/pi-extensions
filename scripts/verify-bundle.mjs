@@ -15,8 +15,9 @@
  *    everything exactly as pi does at startup.
  * 3. Asserts: no load errors, no warnings, the bundle's folders are exactly the ones in
  *    EXPECTED, each extension registers exactly the tools and commands listed for it, and
- *    no extension command shadows a pi built-in. A new extension therefore fails
- *    verification until it is added here.
+ *    no extension command shadows a pi built-in. The list is scripts/lib/bundle-surface.mjs, which
+ *    the command contract test also holds the sources to; a new extension fails verification
+ *    until it is added there.
  *
  * Nothing touches the real ~/.pi/agent. No model, no network.
  */
@@ -24,27 +25,8 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { EXPECTED } from "./lib/bundle-surface.mjs";
 import { isExtensionEntry, locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
-
-/**
- * Tools and commands each extension must register. Keep in sync when an extension changes
- * its surface; the point of the list is that a rename does not ship unnoticed.
- */
-const EXPECTED = {
-	"ask-user-question": { tools: ["ask_user_question"], commands: [] },
-	"codex-tools": { tools: [], commands: ["diff", "init", "recap", "review"] },
-	commit: { tools: [], commands: ["commit"] },
-	"compaction-progress": { tools: [], commands: ["compact-progress"] },
-	"batch-runner": { tools: [], commands: ["batch"] },
-	handoff: { tools: [], commands: ["handoff"] },
-	"plan-mode": { tools: [], commands: ["plan", "steps"] },
-	"prompt-loop": { tools: [], commands: ["loop"] },
-	"session-clear": { tools: [], commands: ["clear"] },
-	"session-name": { tools: [], commands: ["session-name"] },
-	"schedule-prompt": { tools: ["schedule_prompt"], commands: ["schedule-prompt"] },
-	"shell-timeout": { tools: [], commands: [] },
-	todo: { tools: ["todo"], commands: ["todos"] },
-};
 
 /**
  * Slash commands pi itself answers, from BUILTIN_SLASH_COMMANDS in

@@ -53,7 +53,8 @@
 │   ├── link.mjs                       开发期：把 extensions/* symlink 到 ~/.pi/agent/extensions/
 │   ├── verify-bundle.mjs              用 pi 真实的扩展加载器加载暂存产物，断言 0 错误 + 期望的工具 / 命令
 │   ├── pack.mjs                       暂存 → 拷贝运行时依赖 → 跨平台检查 → 导入检查 → verify → tar.gz / zip / sha256 / manifest
-│   └── lib/pi-package.mjs             定位用来验证的 pi（已安装的 release 优先，其次 node_modules）
+│   ├── lib/pi-package.mjs             定位用来验证的 pi（已安装的 release 优先，其次 node_modules）
+│   └── lib/bundle-surface.mjs        每个扩展注册的工具与命令——唯一一份清单：verify 据此核对产物，INSTALL.md 据此写可用命令，command-contract 测试据此核对源码
 ├── LICENSE / THIRD_PARTY_LICENSES.md  本仓库自身的 MIT 许可 / 随包的第三方许可声明（两个文件都进离线包）
 └── dist/                              npm run pack 的产物（gitignore）
 ```
@@ -120,7 +121,7 @@ npm run check && npm run pack
 
 1. 按统一布局建目录（13 个扩展一致，`test/conventions.test.ts` 守着它）：`package.json`、`README.md`、`src/`（源码；入口固定为 `src/index.ts`，默认导出 `function (pi: ExtensionAPI)`）、`test/`（测试与测试辅助）；改编自他人代码的另带 `LICENSE` / `NOTICE`。入口在 `package.json` 里声明：`"pi": { "extensions": ["./src/index.ts"] }`——pi 先读这个字段，找不到才回退到目录顶层的 `index.ts`，而它不会自动发现 `src/`，所以这条声明不能省。模块多的扩展按职责分子目录（codex-tools 的 `src/commands/`、schedule-prompt 的 `src/ui/`），其余模块与 `index.ts` 平级放在 `src/` 下；扩展目录下不直接放 `.ts` 文件。
 2. `package.json`：`name`、`version`、`description`、`license`、`type: "module"`；用到的 pi 包写进 `peerDependencies`（范围 `*`），**不要**写进 `dependencies`（pi 会在加载时映射到自己的副本，带一份会造成重复模块并收到警告）；真正的运行时依赖用精确版本写进 `dependencies`：开发期 `npm install` 会把它们装到根 `node_modules/`（与其它依赖版本冲突时嵌套在扩展自己的 `node_modules/` 下，目前 nanoid 5 与 vite 带的 nanoid 3 就是这样），jiti 从扩展文件向上查找就能解析；打包时 `pack.mjs` 再把它们收回扩展目录。
-3. 在 `scripts/verify-bundle.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm run pack` 失败。
+3. 在 `scripts/lib/bundle-surface.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm test`（command-contract）和 `npm run pack` 失败。
 4. 命令一律用 `@pi-extensions/command-kit` 的 `command(pi, name, { … })` 定义，并把 `"@pi-extensions/command-kit": "<当前版本>"` 写进 `dependencies`（精确版本，`npm run pack` 会核对；`test/command-contract.test.ts` 会核对它等于 `packages/command-kit/package.json` 的版本）。不要手写参数解析、用法文本或 `getArgumentCompletions`：规则见上面的[命令规范](#命令规范)，写法见 [packages/command-kit/README.md](packages/command-kit/README.md)。
 5. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。`noUncheckedIndexedAccess` 对全部包开启：按下标取到的元素是 `T | undefined`，要么检查，要么在确定存在的地方用 `!`（断言写在取值那一行，不要散到每个用到处）。
 6. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`；`tsc` 的 `erasableSyntaxOnly` 会拒绝），这样将来 pi 若改用 Node 原生类型剥离也能加载；按键不要自己比较转义序列——可配置的键位（上下、确认、取消、中断）走 `KeybindingsManager` 的 `tui.select.*` / `app.interrupt`，查看器类固定的单字母快捷键直接比较字符或用 pi-tui 的 `matchesKey`。

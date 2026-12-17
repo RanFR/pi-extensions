@@ -31,6 +31,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, re
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { allCommands } from "./lib/bundle-surface.mjs";
 import { locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
 
 /**
@@ -628,13 +629,20 @@ ${rows.join("\n")}
 ## 安装（Windows 11）
 
 1. 确认版本：\`pi --version\` 应为 ${manifest.pi.version}。
-2. 清理旧版布局（只删存在的项：旧的散文件、改名前的旧目录会与新目录注册相同的工具 / 命令，pi 会拒绝加载其中一个）：
+2. 先删扩展目录里本包的旧副本，连同旧布局的残留（改名前的旧目录、旧的散文件——它们会与新目录注册相同的工具 / 命令，pi 会拒绝加载其中一个）。解压只覆盖同名文件，不会带走包里已经没有的文件，所以每次升级都先删：
 
 \`\`\`powershell
 $ext = "$env:USERPROFILE\\.pi\\agent\\extensions"
 foreach ($name in @(
 ${powershellList}
-)) { if (Test-Path "$ext\\$name") { Remove-Item -Recurse -Force "$ext\\$name" } }
+)) {
+  $item = Join-Path $ext $name
+  if (-not (Test-Path $item)) { continue }
+  # A link (a junction, as \`npm run link\` makes on a developer machine) goes with rmdir, which removes the link alone;
+  # Remove-Item -Recurse would follow it and empty the repository it points to.
+  if ((Get-Item $item).Attributes -band [IO.FileAttributes]::ReparsePoint) { cmd /c rmdir "$item" }
+  else { Remove-Item -Recurse -Force $item }
+}
 \`\`\`
 
 3. 解压到扩展目录（任选其一）：
@@ -647,7 +655,9 @@ Expand-Archive -Path pi-extensions-${version}.zip -DestinationPath $ext
 \`\`\`
 
 4. 校验（可选）：\`Get-FileHash pi-extensions-${version}.zip -Algorithm SHA256\` 与同名 \`.sha256\` 文件比对。
-5. 重启 pi。启动时不应出现 \`Failed to load extension\` 提示；\`/todos\`、\`/batch\`、\`/commit\`、\`/diff\`、\`/review\`、\`/recap\`、\`/init\`、\`/schedule-prompt\` 可用。
+5. 重启 pi。启动时不应出现 \`Failed to load extension\` 提示；${allCommands()
+		.map((command) => `/${command}`)
+		.join("、")} 可用。
 
 ## 安装（Linux / macOS）
 
