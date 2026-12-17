@@ -1,6 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { type CompactionStart, CompactionMonitor, STALL_MS, shorten } from "../src/monitor.ts";
+import { CompactionMonitor, type CompactionStart, STALL_MS, shorten } from "../src/monitor.ts";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;

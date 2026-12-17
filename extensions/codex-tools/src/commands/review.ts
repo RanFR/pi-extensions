@@ -12,7 +12,7 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { command, type Completer, sub, UsageError } from "@pi-extensions/command-kit";
+import { type Completer, command, sub, UsageError } from "@pi-extensions/command-kit";
 import { commitTitle, defaultBranch, isGitRepo, localBranches, mergeBase } from "../git.ts";
 import { RESPONSE_LANGUAGE } from "../language.ts";
 

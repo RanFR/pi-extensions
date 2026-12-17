@@ -36,7 +36,7 @@
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { command } from "@pi-extensions/command-kit";
-import { PI_DEFAULT_THINKING_LEVEL, messageOf, sleep } from "@pi-extensions/common";
+import { messageOf, PI_DEFAULT_THINKING_LEVEL, sleep } from "@pi-extensions/common";
 import { CLEAR_ENTRY_TYPE, type ClearMarker, countConversationMessages, renderClearEntry } from "./marker.ts";
 import { type DiscardResult, discardSessionFile, keepName } from "./purge.ts";
 

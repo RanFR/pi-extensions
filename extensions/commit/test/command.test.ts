@@ -10,12 +10,11 @@
  */
 
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { ExecOptions } from "@earendil-works/pi-coding-agent";
+import type { ExecOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, KeybindingsManager, setKeybindings } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import commitCommand from "../src/index.ts";
 import type { ExecFn } from "../src/git.ts";
+import commitCommand from "../src/index.ts";
 
 type Answer = { stdout?: string; stderr?: string; code?: number; killed?: boolean; truncated?: boolean };
 type Scripted = { args: string[]; answer?: Answer };

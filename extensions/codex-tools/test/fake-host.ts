@@ -7,8 +7,8 @@
  * answers and the UI choices it cares about.
  */
 
-import type { Component } from "@earendil-works/pi-tui";
 import type { ExtensionAPI, ExtensionCommandContext, RegisteredCommand } from "@earendil-works/pi-coding-agent";
+import type { Component } from "@earendil-works/pi-tui";
 
 /** One canned answer for a git invocation. Missing fields default to empty output and exit code 0. */
 interface GitAnswer {

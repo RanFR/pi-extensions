@@ -10,8 +10,8 @@
  */
 
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
-import { HELP_SPELLINGS, HELP_WORD, type ActionModel, type CommandModel, type FlagModel, type ParamModel } from "./model.ts";
-import { tokenize, type Token } from "./tokenize.ts";
+import { type ActionModel, type CommandModel, type FlagModel, HELP_SPELLINGS, HELP_WORD, type ParamModel } from "./model.ts";
+import { type Token, tokenize } from "./tokenize.ts";
 import type { CompletionInput } from "./types.ts";
 
 const HELP_DESCRIPTION = "Show this help";

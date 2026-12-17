@@ -36,13 +36,13 @@ import { debug } from "./debug.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";
 import {
-	baseName,
-	PENDING_DRAIN_TIMEOUT_MS,
-	RETRY_DELAY_MS,
 	type BatchContext,
 	type BatchLeg,
 	type BatchState,
+	baseName,
 	type EngineDeps,
+	PENDING_DRAIN_TIMEOUT_MS,
+	RETRY_DELAY_MS,
 	type TaskRecord,
 } from "./types.ts";
 

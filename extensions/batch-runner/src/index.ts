@@ -23,10 +23,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { debug } from "./debug.ts";
-import { startBatch, createStopHandle, type StartPoint, type StopHandle } from "./executor.ts";
 import { command, files, sub, wholeNumber } from "@pi-extensions/command-kit";
 import { messageOf } from "@pi-extensions/common";
+import { debug } from "./debug.ts";
+import { createStopHandle, type StartPoint, type StopHandle, startBatch } from "./executor.ts";
 import { ManifestParseError, parseManifest } from "./parser.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";

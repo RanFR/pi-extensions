@@ -6,7 +6,7 @@
  */
 
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { saveSettings, type ScheduleSettings } from "../settings.ts";
+import { type ScheduleSettings, saveSettings } from "../settings.ts";
 import type { CronWidget } from "./cron-widget.ts";
 
 /** Where the menu reads the settings, and where a change of its own goes: the extension keeps the one copy. */

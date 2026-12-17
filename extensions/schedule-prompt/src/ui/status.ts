@@ -3,11 +3,10 @@
  */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { CronJob } from "../types.ts";
-
 /** Cut `text` down to `max` characters, ending with "..." when something was cut. */
 /** `text` cut to `max` columns; the three dots take a column each, so a line stays as wide as it was. */
 import { truncate as cut } from "@pi-extensions/common";
+import type { CronJob } from "../types.ts";
 
 export function truncate(text: string, max: number): string {
 	return cut(text, max, "...");

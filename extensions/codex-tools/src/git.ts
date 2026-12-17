@@ -11,7 +11,7 @@
  * @module
  */
 
-import { DIFF_FLAGS as TEXT_DIFF_FLAGS, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "@pi-extensions/common";
+import { READ_TIMEOUT_MS, DIFF_FLAGS as TEXT_DIFF_FLAGS, UNQUOTED_PATHS } from "@pi-extensions/common";
 
 /** Outcome of a single {@link runGit} invocation. */
 interface GitResult {

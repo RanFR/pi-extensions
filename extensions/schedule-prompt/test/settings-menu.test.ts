@@ -4,8 +4,8 @@ import { join } from "node:path";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScheduleSettings } from "../src/settings.ts";
-import { type SettingsAccess, runSettingsMenu } from "../src/ui/settings-menu.ts";
 import type { CronWidget } from "../src/ui/cron-widget.ts";
+import { runSettingsMenu, type SettingsAccess } from "../src/ui/settings-menu.ts";
 
 /** Answers the menu's questions in order, and records what was said to the user. */
 function host(answers: (string | undefined)[], cwd: string) {

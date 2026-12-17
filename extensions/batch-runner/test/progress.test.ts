@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as progress from "../src/progress.ts";
-import { baseName, progressPathFor, reportPathFor, type BatchState } from "../src/types.ts";
+import { type BatchState, baseName, progressPathFor, reportPathFor } from "../src/types.ts";
 
 let tmp: string;
 let listFile: string;

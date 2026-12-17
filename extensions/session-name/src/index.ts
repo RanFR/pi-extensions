@@ -26,8 +26,6 @@
  */
 
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { command, sub } from "@pi-extensions/command-kit";
-import { messageOf, pause, sleep } from "@pi-extensions/common";
 import {
 	BorderedLoader,
 	type ExtensionAPI,
@@ -35,7 +33,9 @@ import {
 	type ExtensionContext,
 	type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import { type TitleOutcome, requestTitle } from "./naming.ts";
+import { command, sub } from "@pi-extensions/command-kit";
+import { messageOf, pause, sleep } from "@pi-extensions/common";
+import { requestTitle, type TitleOutcome } from "./naming.ts";
 import { buildNamingRequest, shortPromptTitle } from "./title.ts";
 
 const COMMAND = "session-name";

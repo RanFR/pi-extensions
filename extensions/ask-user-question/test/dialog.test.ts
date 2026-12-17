@@ -10,7 +10,7 @@
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { initTheme } from "@earendil-works/pi-coding-agent";
-import { getKeybindings, type Component, type TUI } from "@earendil-works/pi-tui";
+import { type Component, getKeybindings, type TUI } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import askUserQuestion from "../src/index.ts";
 

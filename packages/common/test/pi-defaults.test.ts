@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
-import { conversationTurn, NO_TIMEOUT_MS, PI_DEFAULT_THINKING_LEVEL, type PiSettings, SPINNER_FRAMES, SPINNER_FRAME_MS } from "../src/pi-defaults.ts";
+import { describe, expect, it } from "vitest";
+import { conversationTurn, NO_TIMEOUT_MS, PI_DEFAULT_THINKING_LEVEL, type PiSettings, SPINNER_FRAME_MS, SPINNER_FRAMES } from "../src/pi-defaults.ts";
 
 describe("conversationTurn", () => {
 	it("reads the defaults from pi rather than from a copy of them", () => {

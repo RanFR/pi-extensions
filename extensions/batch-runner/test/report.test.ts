@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countTasks, formatDuration, renderReportMarkdown, summaryLine, statusText, widgetLines } from "../src/report.ts";
+import { countTasks, formatDuration, renderReportMarkdown, statusText, summaryLine, widgetLines } from "../src/report.ts";
 import type { BatchState, TaskRecord, TaskStatus } from "../src/types.ts";
 
 function record(index: number, status: TaskStatus, overrides?: Partial<TaskRecord>): TaskRecord {

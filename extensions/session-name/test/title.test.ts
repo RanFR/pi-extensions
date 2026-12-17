@@ -1,6 +1,6 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
-import { MAX_TITLE_WIDTH, SHORT_PROMPT_WIDTH, buildNamingRequest, sanitizeTitle, shortPromptTitle } from "../src/title.ts";
+import { buildNamingRequest, MAX_TITLE_WIDTH, SHORT_PROMPT_WIDTH, sanitizeTitle, shortPromptTitle } from "../src/title.ts";
 
 describe("shortPromptTitle", () => {
 	it("is the prompt itself when it fits on one line", () => {

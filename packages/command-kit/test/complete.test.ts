@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { complete } from "../src/complete.ts";
-import { sub } from "../src/index.ts";
 import { files } from "../src/files.ts";
+import { sub } from "../src/index.ts";
 import type { CommandModel } from "../src/model.ts";
 import { compile } from "../src/model.ts";
 

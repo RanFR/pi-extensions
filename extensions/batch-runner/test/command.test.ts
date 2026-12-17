@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // The command layer's diagnostics go through src/debug.ts; capture them here
 // instead of letting them reach the real temp directory.
 vi.mock("../src/debug.ts", () => ({ debug: vi.fn(), debugLogPath: () => "/unused" }));
+
 import { debug } from "../src/debug.ts";
 
 // ============================================================================

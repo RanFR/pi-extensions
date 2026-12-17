@@ -52,7 +52,7 @@ function repository(): string {
 	git(["init", "--quiet"]);
 	git(["config", "user.email", "test@example.com"]);
 	git(["config", "user.name", "test"]);
-	// The hook runs `npx --no-install prettier` / `biome lint` from the repository root.
+	// The hook runs `npx --no-install prettier` / `biome check` from the repository root.
 	symlinkSync(join(repoRoot, "node_modules"), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
 	cpSync(join(repoRoot, ".prettierrc.json"), join(root, ".prettierrc.json"));
 	cpSync(join(repoRoot, "biome.json"), join(root, "biome.json"));

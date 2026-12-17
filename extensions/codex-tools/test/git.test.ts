@@ -8,10 +8,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
 import { DIFF_FLAGS } from "@pi-extensions/common";
+import { describe, expect, it } from "vitest";
+import { commitTitle, defaultBranch, type ExecFn, getWorkingTreeDiff, isGitRepo, localBranches, mergeBase } from "../src/git.ts";
 import { gitArguments } from "./fake-host.ts";
-import { commitTitle, defaultBranch, getWorkingTreeDiff, isGitRepo, localBranches, mergeBase, type ExecFn } from "../src/git.ts";
 
 type Answer = { stdout?: string; stderr?: string; code?: number; killed?: boolean; truncated?: boolean };
 const OK: Answer = {};

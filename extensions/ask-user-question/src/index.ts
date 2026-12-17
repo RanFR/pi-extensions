@@ -15,7 +15,7 @@
  */
 import { type JsonObject, type JsonValue, StringEnum } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionToolContext, keyHint, rawKeyHint, type Theme } from "@earendil-works/pi-coding-agent";
-import { Editor, type EditorTheme, Key, Text, matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { Editor, type EditorTheme, Key, matchesKey, Text, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
 /** A normalized, user-visible option of a question. */

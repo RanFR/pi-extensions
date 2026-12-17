@@ -5,7 +5,7 @@ import { compact, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { NO_TIMEOUT_MS } from "@pi-extensions/common";
 import { describe, expect, it, vi } from "vitest";
 import type { PiSettings } from "../src/settings.ts";
-import { requestOptions, requestTimeoutMs, retryPolicy, summarize, timeoutLabel, withCarriedFiles, type Preparation } from "../src/takeover.ts";
+import { type Preparation, requestOptions, requestTimeoutMs, retryPolicy, summarize, timeoutLabel, withCarriedFiles } from "../src/takeover.ts";
 
 type Message = Preparation["messagesToSummarize"][number];
 type Host = Parameters<typeof summarize>[1];

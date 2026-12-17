@@ -5,9 +5,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { createHost, lastNotice, notARespository, repository, sentPrompt, type HostOptions } from "./fake-host.ts";
 import { registerReviewCommand } from "../src/commands/review.ts";
 import { RESPONSE_LANGUAGE } from "../src/language.ts";
+import { createHost, type HostOptions, lastNotice, notARespository, repository, sentPrompt } from "./fake-host.ts";
 
 const MERGE_BASE = "cafe1234567890abcdef1234567890abcdef1234";
 

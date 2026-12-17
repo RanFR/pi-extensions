@@ -22,8 +22,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type AgentSession,
-	type AgentSessionServices,
 	type AgentSessionRuntime,
+	type AgentSessionServices,
 	type CreateAgentSessionRuntimeFactory,
 	createAgentSessionFromServices,
 	createAgentSessionRuntime,
@@ -31,8 +31,8 @@ import {
 	type ExtensionCommandContextActions,
 	type FileEntry,
 	ModelRuntime,
-	SessionManager,
 	type SessionEntry,
+	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";

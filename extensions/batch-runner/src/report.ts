@@ -5,8 +5,8 @@
  * output: in English, like the notifications and dialogs.
  */
 
-import { formatDuration as formatMs, oneLine, truncate as cut } from "@pi-extensions/common";
-import { baseName, type BatchState, type TaskRecord } from "./types.ts";
+import { truncate as cut, formatDuration as formatMs, oneLine } from "@pi-extensions/common";
+import { type BatchState, baseName, type TaskRecord } from "./types.ts";
 
 /** Elapsed time as the reports show it: `-` when there is none (a task that has not run), else as {@link formatMs} spells it. */
 export function formatDuration(ms: number): string {

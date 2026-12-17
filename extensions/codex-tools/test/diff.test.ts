@@ -8,8 +8,8 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHost, lastNotice, notARespository, type GitScript, type HostOptions } from "./fake-host.ts";
 import { registerDiffCommand } from "../src/commands/diff.ts";
+import { createHost, type GitScript, type HostOptions, lastNotice, notARespository } from "./fake-host.ts";
 
 /** The viewer's limit in diff.ts: the one place a diff may be cut. */
 const VIEWER_CAP = 2_000_000;

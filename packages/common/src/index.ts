@@ -11,14 +11,14 @@
 export { MAX_TIMER_MS, parseDuration } from "./duration.ts";
 export { messageOf } from "./error.ts";
 export { firstLine, formatDuration, formatInt, formatTokens, oneLine, truncate } from "./format.ts";
-export { type ExecFn, DIFF_FLAGS, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "./git.ts";
+export { DIFF_FLAGS, type ExecFn, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "./git.ts";
 export {
 	conversationTurn,
 	NO_TIMEOUT_MS,
-	type PiSettings,
 	PI_DEFAULT_THINKING_LEVEL,
-	SPINNER_FRAMES,
+	type PiSettings,
 	SPINNER_FRAME_MS,
+	SPINNER_FRAMES,
 	type Turn,
 } from "./pi-defaults.ts";
 export { pause, sleep } from "./time.ts";

@@ -27,20 +27,20 @@ import { Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { command, report, sub } from "@pi-extensions/command-kit";
 import { conversationTurn, messageOf, type Turn } from "@pi-extensions/common";
 import {
+	type CommitResult,
 	commit,
+	type ExecFn,
+	type FileChange,
 	isSecretPath,
 	pendingPaths,
-	type CommitResult,
 	readStagedDiff,
 	recentSubjects,
 	repoRoot,
 	stageAll,
 	stagedFiles,
 	unstageAll,
-	type ExecFn,
-	type FileChange,
 } from "./git.ts";
-import { buildUserPrompt, fitDiff, parseMessage, SYSTEM_PROMPT, type CommitInput, type Revision } from "./message.ts";
+import { buildUserPrompt, type CommitInput, fitDiff, parseMessage, type Revision, SYSTEM_PROMPT } from "./message.ts";
 import { listenForInterrupt, startStatus } from "./progress.ts";
 
 /** Recent commits shown to the model so it matches scope names, language and level of detail. */

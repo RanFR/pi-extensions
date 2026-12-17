@@ -22,8 +22,8 @@ import { parse } from "./parse.ts";
 import { path } from "./synopsis.ts";
 import { type ActionSpec, type CommandSpec, type Flags, type NeedsUI, type Params, type RestSpec, type Subcommand, UsageError } from "./types.ts";
 
-export { type Completer, UsageError } from "./types.ts";
 export { files } from "./files.ts";
+export { type Completer, UsageError } from "./types.ts";
 export { wholeNumber } from "./values.ts";
 
 const withoutArguments = new Set<string>();

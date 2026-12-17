@@ -8,7 +8,7 @@ import { initTheme } from "@earendil-works/pi-coding-agent";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { registerRecapCommand } from "../src/commands/recap.ts";
 import { RESPONSE_LANGUAGE } from "../src/language.ts";
-import { createHost, lastNotice, type Host, type HostOptions } from "./fake-host.ts";
+import { createHost, type Host, type HostOptions, lastNotice } from "./fake-host.ts";
 
 // The recap overlay renders its Markdown through pi's global theme.
 beforeAll(() => {

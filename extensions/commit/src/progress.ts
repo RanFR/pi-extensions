@@ -12,7 +12,7 @@
 
 import { type ExtensionCommandContext, keyText } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, isKeyRelease, type Keybinding } from "@earendil-works/pi-tui";
-import { formatDuration, firstLine, SPINNER_FRAMES, SPINNER_FRAME_MS, truncate } from "@pi-extensions/common";
+import { firstLine, formatDuration, SPINNER_FRAME_MS, SPINNER_FRAMES, truncate } from "@pi-extensions/common";
 
 /** The key that cancels a step. It interrupts a running agent turn as well. */
 const INTERRUPT: Keybinding = "app.interrupt";

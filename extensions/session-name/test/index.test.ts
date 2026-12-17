@@ -1,5 +1,5 @@
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
-import { type ExtensionAPI, type ExtensionContext, type SessionEntry, initTheme } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, initTheme, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sessionNameExtension, { hasUserPrompt, readSettings, userPromptTexts } from "../src/index.ts";
 

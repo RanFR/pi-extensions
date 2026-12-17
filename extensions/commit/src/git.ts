@@ -9,10 +9,11 @@
  */
 
 import type { ExecOptions, ExecResult } from "@earendil-works/pi-coding-agent";
-import { type ExecFn, DIFF_FLAGS, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "@pi-extensions/common";
+import { DIFF_FLAGS, type ExecFn, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "@pi-extensions/common";
 
 // pi.exec, injected so these helpers can be exercised outside pi.
 export type { ExecFn } from "@pi-extensions/common";
+
 /** Hooks can run for minutes: pi's own pre-commit runs the whole check. */
 const COMMIT_TIMEOUT_MS = 10 * 60_000;
 /** Diffs can be huge; cap well below pi.exec's 256 MiB default. */

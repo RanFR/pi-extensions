@@ -17,7 +17,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { startBatch, createStopHandle, lastAssistantMessage, type StartPoint, type StopHandle } from "../src/executor.ts";
+import { createStopHandle, lastAssistantMessage, type StartPoint, type StopHandle, startBatch } from "../src/executor.ts";
 import type { BatchContext, BatchLeg, BatchState, BranchEntryView, EngineDeps, OnExhaust, SettledBus, TaskMode } from "../src/types.ts";
 
 // ============================================================================

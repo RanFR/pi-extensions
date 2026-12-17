@@ -13,9 +13,9 @@
  * @module
  */
 
-import { HELP_SPELLINGS, HELP_WORD, type ActionModel, type CommandModel, type FlagModel, type ParamModel, type ParsedArgs } from "./model.ts";
+import { type ActionModel, type CommandModel, type FlagModel, HELP_SPELLINGS, HELP_WORD, type ParamModel, type ParsedArgs } from "./model.ts";
 import { angle, lead, placeholder } from "./synopsis.ts";
-import { tokenize, type Token } from "./tokenize.ts";
+import { type Token, tokenize } from "./tokenize.ts";
 import { UsageError } from "./types.ts";
 
 export type Outcome = { kind: "help" } | { kind: "run"; action: ActionModel; args: ParsedArgs };

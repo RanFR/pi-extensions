@@ -5,12 +5,12 @@
  * tell apart — so each is observed doing its own work here.
  */
 
-import { describe, expect, it, vi } from "vitest";
 import { getKeybindings, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { describe, expect, it, vi } from "vitest";
 import type { CronScheduler } from "../src/scheduler.ts";
 import type { CronStorage } from "../src/storage.ts";
 import type { CronJob } from "../src/types.ts";
-import { type JobsViewOptions, JobsView } from "../src/ui/jobs-view.ts";
+import { JobsView, type JobsViewOptions } from "../src/ui/jobs-view.ts";
 
 // The view only needs the scheduler's statics; keep the real subagent runner out of the test.
 vi.mock("../src/subagent.ts", () => ({ runSubagentOnce: vi.fn() }));

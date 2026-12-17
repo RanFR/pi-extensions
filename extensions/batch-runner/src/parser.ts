@@ -24,7 +24,7 @@
  *   ends; CRLF/LF both work; zero parsed tasks is an error.
  */
 
-import { ManifestParseError, type BatchTask, type TaskMode } from "./types.ts";
+import { type BatchTask, ManifestParseError, type TaskMode } from "./types.ts";
 
 export { ManifestParseError };
 

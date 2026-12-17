@@ -17,9 +17,9 @@ import { CronStorage } from "./storage.ts";
 import { isSubagentSession } from "./subagent.ts";
 import { createCronTool } from "./tool.ts";
 import type { ScheduledPromptDetails } from "./types.ts";
+import { CronWidget } from "./ui/cron-widget.ts";
 import { openJobsView } from "./ui/open-jobs.ts";
 import { runSettingsMenu } from "./ui/settings-menu.ts";
-import { CronWidget } from "./ui/cron-widget.ts";
 
 export default function (pi: ExtensionAPI) {
 	let storage: CronStorage;

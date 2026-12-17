@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { registerInitCommand } from "../src/commands/init.ts";
 import { RESPONSE_LANGUAGE } from "../src/language.ts";
-import { createHost, lastNotice, sentPrompt, type Host, type HostOptions } from "./fake-host.ts";
+import { createHost, type Host, type HostOptions, lastNotice, sentPrompt } from "./fake-host.ts";
 
 const open: string[] = [];
 afterEach(() => {
