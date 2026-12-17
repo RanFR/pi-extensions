@@ -245,9 +245,6 @@ export class CompactionMonitor implements Progress {
 				case "waiting":
 					parts.push("waiting for the model");
 					break;
-				case "retrying":
-					parts.push("waiting to retry");
-					break;
 				case "thinking":
 				case "writing": {
 					if (run.info.steps > 1) parts.push(`step ${run.step}/${run.info.steps}`);
