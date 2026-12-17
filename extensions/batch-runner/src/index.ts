@@ -26,6 +26,7 @@ import type { ExtensionAPI, ExtensionCommandContext, SessionEntry } from "@earen
 import { debug } from "./debug.ts";
 import { startBatch, createStopHandle, type StartPoint, type StopHandle } from "./executor.ts";
 import { command, files, sub, wholeNumber } from "@pi-extensions/command-kit";
+import { messageOf } from "@pi-extensions/common";
 import { ManifestParseError, parseManifest } from "./parser.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";
@@ -274,152 +275,195 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		onExhaust?: OnExhaust;
 	}
 
-	async function startBatchCommand(fileArg: string, asked: StartOptions, ctx: ExtensionCommandContext, defaultRetries: number): Promise<void> {
-		debug(`[cmd] start manifest=${JSON.stringify(fileArg)} mode=${ctx.mode} activeBatch=${activeBatch ? "yes" : "null"}`);
-		// Pre-flight checks.
+	/** The options of a batch once every default has filled its place. */
+	interface ResolvedOptions {
+		retries: number;
+		onExhaust: OnExhaust;
+		startAt: number;
+		dryRun: boolean;
+	}
+
+	/** Whether another batch, or a running agent, is in the way; says so when one is. */
+	function blocked(ctx: ExtensionCommandContext): boolean {
 		if (activeBatch) {
 			ctx.ui.notify("A batch is already running: see /batch status, and stop it with /batch stop [--now] before starting another", "error");
-			return;
+			return true;
 		}
 		if (!ctx.isIdle()) {
 			ctx.ui.notify("The agent is running; wait until it is idle before starting a batch", "error");
-			return;
+			return true;
 		}
+		return false;
+	}
+
+	/** The manifest at `fileArg`, relative to the working directory; null when it cannot be read or parsed, which is then said. */
+	function readManifest(ctx: ExtensionCommandContext, fileArg: string): { listFile: string; tasks: BatchTask[] } | null {
+		const listFile = path.resolve(ctx.cwd, fileArg);
+		if (!fs.existsSync(listFile)) {
+			ctx.ui.notify(`Manifest not found: ${listFile}`, "error");
+			return null;
+		}
+		try {
+			return { listFile, tasks: parseManifest(fs.readFileSync(listFile, "utf-8")) };
+		} catch (e) {
+			const reason = e instanceof ManifestParseError ? "Could not parse the manifest" : "Could not read the manifest";
+			ctx.ui.notify(`${reason}: ${messageOf(e)}`, "error");
+			return null;
+		}
+	}
+
+	/** A batch nobody has run yet: every task pending but the ones before `--start`, which are skipped. */
+	function freshBatch(listFile: string, tasks: BatchTask[], options: ResolvedOptions): { state: BatchState; startPoint: StartPoint } {
+		return {
+			startPoint: { kind: "direct", index: options.startAt - 1 },
+			state: {
+				listFile,
+				batchTitle: path.basename(listFile).replace(/\.(md|txt)$/i, ""),
+				startedAt: Date.now(),
+				updatedAt: Date.now(),
+				retries: options.retries,
+				onExhaust: options.onExhaust,
+				tasks: tasks.map((t, k): TaskRecord => {
+					const skipped = k + 1 < options.startAt;
+					return {
+						index: k + 1,
+						mode: t.mode,
+						title: t.title,
+						name: t.name,
+						prompt: t.prompt,
+						status: skipped ? "skipped" : "pending",
+						attempts: 0,
+						error: skipped ? `skipped by --start ${options.startAt}` : undefined,
+					};
+				}),
+			},
+		};
+	}
+
+	/**
+	 * The unfinished batch of the progress file, with the manifest merged in (its
+	 * prompt, title and mode are authoritative; the status is the file's). Null when
+	 * the manifest no longer fits the progress, which is then said.
+	 */
+	function resumedBatch(
+		ctx: ExtensionCommandContext,
+		saved: BatchState,
+		firstOpen: TaskRecord,
+		tasks: BatchTask[],
+		asked: StartOptions,
+		options: ResolvedOptions,
+	): { state: BatchState; startPoint: StartPoint } | null {
+		if (saved.tasks.length !== tasks.length) {
+			ctx.ui.notify(
+				"The manifest has a different number of tasks than the saved progress (was it edited?); start over from the beginning instead",
+				"error",
+			);
+			return null;
+		}
+		// Options explicitly passed on this command line override the old values in
+		// the progress file; omitted ones carry over (avoiding a silent fallback to
+		// defaults). --start is meaningless when resuming (the breakpoint decides the
+		// start); if given, say so.
+		const overrides: string[] = [];
+		if (asked.retries !== undefined) {
+			saved.retries = options.retries;
+			overrides.push(`--retries=${options.retries} overrides the saved setting`);
+		}
+		if (asked.onExhaust !== undefined) {
+			saved.onExhaust = options.onExhaust;
+			overrides.push(`--on-exhaust=${options.onExhaust} overrides the saved setting`);
+		}
+		if (asked.startAt !== undefined) overrides.push("--start ignored (a resume starts at the breakpoint; --start applies when starting over)");
+		if (overrides.length > 0) ctx.ui.notify(`Resuming: ${overrides.join("; ")}`, "info");
+
+		const resumed = resumePlan(saved, firstOpen.index - 1);
+		if (resumed.notify) ctx.ui.notify(resumed.notify, "warning");
+		return {
+			startPoint: resumed.startPoint,
+			state: {
+				...saved,
+				tasks: saved.tasks.map((r, k) => ({
+					...r,
+					// Tasks left "running" by the last interruption reset to pending;
+					// attempts are not touched here — runTask zeroes them on a pending
+					// task's first start (pinned by tests).
+					status: r.status === "running" ? ("pending" as const) : r.status,
+					mode: tasks[k]!.mode,
+					title: tasks[k]!.title,
+					name: tasks[k]!.name,
+					prompt: tasks[k]!.prompt,
+				})),
+			},
+		};
+	}
+
+	/**
+	 * The batch to run. An unfinished one in the progress file is asked about
+	 * first: resumed, or started over with the old progress moved aside. Null when
+	 * the user cancelled (and was told).
+	 */
+	async function planBatch(
+		ctx: ExtensionCommandContext,
+		listFile: string,
+		tasks: BatchTask[],
+		asked: StartOptions,
+		options: ResolvedOptions,
+	): Promise<{ state: BatchState; startPoint: StartPoint } | null> {
+		const saved = progress.loadProgress(listFile);
+		const firstOpen = saved?.tasks.find((t) => t.status === "pending" || t.status === "running");
+		if (!saved || !firstOpen) {
+			// Resume detection: <manifest>.progress.json (not done) with non-terminal tasks.
+			if (saved) progress.backupDoneProgress(listFile);
+			return freshBatch(listFile, tasks, options);
+		}
+		const choice = await ctx.ui.select("An unfinished batch was found", [
+			"Resume from where it stopped",
+			"Start over from the beginning",
+			"Cancel",
+		]);
+		if (choice === undefined || choice === "Cancel") {
+			ctx.ui.notify("Cancelled", "info");
+			return null;
+		}
+		if (choice === "Resume from where it stopped") return resumedBatch(ctx, saved, firstOpen, tasks, asked, options);
+		progress.backupDoneProgress(listFile);
+		return freshBatch(listFile, tasks, options);
+	}
+
+	async function startBatchCommand(fileArg: string, asked: StartOptions, ctx: ExtensionCommandContext, defaultRetries: number): Promise<void> {
+		debug(`[cmd] start manifest=${JSON.stringify(fileArg)} mode=${ctx.mode} activeBatch=${activeBatch ? "yes" : "null"}`);
+		if (blocked(ctx)) return;
+		const manifest = readManifest(ctx, fileArg);
+		if (!manifest) return;
+		const { listFile, tasks } = manifest;
 
 		// Precedence for the retry count, highest first: an explicit --retries on this
-		// command line; the value saved in the progress file when resuming (see the
-		// resume branch below); the default from pi's settings for a new batch. Only
-		// options passed on this command line override the progress file's saved values.
-		const config = {
+		// command line; the value saved in the progress file when resuming; the default
+		// from pi's settings for a new batch. Only options passed on this command line
+		// override the progress file's saved values.
+		const options: ResolvedOptions = {
 			retries: asked.retries ?? defaultRetries,
 			onExhaust: asked.onExhaust ?? DEFAULT_ON_EXHAUST,
 			startAt: asked.startAt ?? 1,
 			dryRun: asked.dryRun,
 		};
-		const retriesExplicit = asked.retries !== undefined;
-		const onExhaustExplicit = asked.onExhaust !== undefined;
-		const startExplicit = asked.startAt !== undefined;
-
-		// Read the manifest.
-		const listFile = path.resolve(ctx.cwd, fileArg);
-		if (!fs.existsSync(listFile)) {
-			ctx.ui.notify(`Manifest not found: ${listFile}`, "error");
-			return;
-		}
-		let tasks: BatchTask[];
-		try {
-			const content = fs.readFileSync(listFile, "utf-8");
-			tasks = parseManifest(content);
-		} catch (e) {
-			const msg =
-				e instanceof ManifestParseError
-					? `Could not parse the manifest: ${e.message}`
-					: `Could not read the manifest: ${e instanceof Error ? e.message : String(e)}`;
-			ctx.ui.notify(msg, "error");
-			return;
-		}
 
 		// --start bounds check: dry-run preview must fail too (otherwise the
 		// preview would show all tasks and mislead the user).
-		if (config.startAt > tasks.length) {
-			ctx.ui.notify(`--start ${config.startAt} is beyond the ${tasks.length} tasks of the manifest`, "error");
+		if (options.startAt > tasks.length) {
+			ctx.ui.notify(`--start ${options.startAt} is beyond the ${tasks.length} tasks of the manifest`, "error");
 			return;
 		}
 
 		// dry-run: preview only.
-		if (config.dryRun) {
-			previewTasks(ctx, listFile, tasks, config.startAt);
+		if (options.dryRun) {
+			previewTasks(ctx, listFile, tasks, options.startAt);
 			return;
 		}
 
-		// Resume detection: <manifest>.progress.json (not done) with non-terminal tasks.
-		const saved = progress.loadProgress(listFile);
-		let startPoint: StartPoint | undefined;
-		let state: BatchState | undefined;
-		if (saved) {
-			const firstOpen = saved.tasks.find((t) => t.status === "pending" || t.status === "running");
-			if (firstOpen) {
-				const choice = await ctx.ui.select("An unfinished batch was found", [
-					"Resume from where it stopped",
-					"Start over from the beginning",
-					"Cancel",
-				]);
-				if (choice === "Cancel" || choice === undefined) {
-					ctx.ui.notify("Cancelled", "info");
-					return;
-				}
-				if (choice === "Resume from where it stopped") {
-					// The manifest was re-parsed: merge prompt/title/mode from the
-					// manifest (authoritative) while keeping status from the file.
-					if (saved.tasks.length !== tasks.length) {
-						ctx.ui.notify(
-							"The manifest has a different number of tasks than the saved progress (was it edited?); start over from the beginning instead",
-							"error",
-						);
-						return;
-					}
-					// Options explicitly passed on this command line override the old
-					// values in the progress file; omitted ones carry over (avoiding a
-					// silent fallback to defaults). --start is meaningless when
-					// resuming (the breakpoint decides the start); if given, say so.
-					const overrides: string[] = [];
-					if (retriesExplicit) {
-						saved.retries = config.retries;
-						overrides.push(`--retries=${config.retries} overrides the saved setting`);
-					}
-					if (onExhaustExplicit) {
-						saved.onExhaust = config.onExhaust;
-						overrides.push(`--on-exhaust=${config.onExhaust} overrides the saved setting`);
-					}
-					if (startExplicit) overrides.push("--start ignored (a resume starts at the breakpoint; --start applies when starting over)");
-					if (overrides.length > 0) ctx.ui.notify(`Resuming: ${overrides.join("; ")}`, "info");
-					const resumed = resumePlan(saved, firstOpen.index - 1);
-					if (resumed.notify) ctx.ui.notify(resumed.notify, "warning");
-					state = {
-						...saved,
-						tasks: saved.tasks.map((r, k) => ({
-							...r,
-							// Tasks left "running" by the last interruption reset to
-							// pending; attempts are not touched here — runTask zeroes
-							// them on a pending task's first start (pinned by tests).
-							status: r.status === "running" ? ("pending" as const) : r.status,
-							mode: tasks[k]!.mode,
-							title: tasks[k]!.title,
-							name: tasks[k]!.name,
-							prompt: tasks[k]!.prompt,
-						})),
-					};
-					startPoint = resumed.startPoint;
-				} else {
-					progress.backupDoneProgress(listFile);
-				}
-			} else {
-				progress.backupDoneProgress(listFile);
-			}
-		}
-
-		if (!state) {
-			// Brand-new batch.
-			state = {
-				listFile,
-				batchTitle: path.basename(listFile).replace(/\.(md|txt)$/i, ""),
-				startedAt: Date.now(),
-				updatedAt: Date.now(),
-				retries: config.retries,
-				onExhaust: config.onExhaust,
-				tasks: tasks.map((t, k): TaskRecord => ({
-					index: k + 1,
-					mode: t.mode,
-					title: t.title,
-					name: t.name,
-					prompt: t.prompt,
-					status: k + 1 < config.startAt ? "skipped" : "pending",
-					attempts: 0,
-					error: k + 1 < config.startAt ? `skipped by --start ${config.startAt}` : undefined,
-				})),
-			};
-			startPoint = { kind: "direct", index: config.startAt - 1 };
-		}
+		const plan = await planBatch(ctx, listFile, tasks, asked, options);
+		if (!plan) return;
+		const { state, startPoint } = plan;
 
 		// Initialize the run.
 		const stop = createStopHandle();
@@ -435,7 +479,6 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			},
 		};
 		const leg: BatchLeg = { ctx: adaptCtx(ctx), send: (content, options) => pi.sendUserMessage(content, options) };
-		if (!state || !startPoint) return; // unreachable: every branch above sets both
 		await startBatch(deps, leg, state, startPoint, stop);
 	}
 

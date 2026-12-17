@@ -79,89 +79,108 @@ export function parseManifest(content: string): BatchTask[] {
 	return tasks;
 }
 
-/** Parses a single entry; returns undefined for empty content (callers already filter empties; kept defensively). */
+/** Reads an entry's lines one at a time, from where the last read stopped. */
+class LineReader {
+	private next = 0;
+	private readonly lines: readonly string[];
+
+	constructor(lines: readonly string[]) {
+		this.lines = lines;
+	}
+
+	get done(): boolean {
+		return this.next >= this.lines.length;
+	}
+
+	/** The line to read next; "" past the end. */
+	peek(): string {
+		return this.lines[this.next] ?? "";
+	}
+
+	/** Reads the next line; "" past the end. */
+	take(): string {
+		return this.lines[this.next++] ?? "";
+	}
+
+	/** Skips the blank lines at the front. */
+	skipBlank(): void {
+		while (!this.done && this.peek().trim() === "") this.take();
+	}
+
+	/** The lines from here to the end, the blank ones at both ends left off. */
+	rest(): string {
+		return this.lines.slice(this.next).join("\n").replace(/^\n+/, "").replace(/\n+$/, "").trim();
+	}
+}
+
+/**
+ * After a bare marker line: `name: value` field lines, then the title line.
+ * The fields a later version may give a meaning are refused here: a line that
+ * reads as a setting must not be one that applies to nothing.
+ */
+function readTitleAfterFields(reader: LineReader, oneBasedIndex: number, mode: TaskMode): { name?: string; title: string } {
+	let name: string | undefined;
+	while (!reader.done) {
+		const line = reader.peek().trim();
+		if (line === "") {
+			reader.take();
+			continue;
+		}
+		const field = FIELD_LINE_RE.exec(line);
+		if (field && RESERVED_FIELD_KEYS.has(field[1] ?? "")) {
+			throw new ManifestParseError(`Task ${oneBasedIndex}: the field "${field[1]}:" is not supported; only "name:" is`, oneBasedIndex);
+		}
+		if (field && field[1] === "name") {
+			const value = (field[2] ?? "").trim();
+			if (value === "") throw new ManifestParseError(`Task ${oneBasedIndex}: the name field cannot be empty`, oneBasedIndex);
+			name = value; // Repeated `name:`: the last one wins.
+			reader.take();
+			continue;
+		}
+		break; // First non-field line = title.
+	}
+	if (name !== undefined && mode === "continue") {
+		throw new ManifestParseError(`Task ${oneBasedIndex}: the name field applies to [new] tasks only`, oneBasedIndex);
+	}
+	return { name, title: reader.done ? "" : reader.take().trim() };
+}
+
+/** Parses a single entry; returns undefined for an entry with nothing in it. */
 function parseEntry(entryLines: string[], oneBasedIndex: number): BatchTask | undefined {
-	let mode: TaskMode = "new";
-	let explicitTitle = "";
-	let sessionName: string | undefined;
-	let cursor = 0;
-
+	const reader = new LineReader(entryLines);
 	// Skip leading blank lines (e.g. when a Markdown formatter inserts a blank line after `---`).
-	while (cursor < entryLines.length && (entryLines[cursor] ?? "").trim() === "") cursor++;
+	reader.skipBlank();
 
-	// (1) Optional mode-marker line.
-	const first = entryLines[cursor] ?? "";
-	const markerMatch = MARKER_RE.exec(first);
-	if (markerMatch) {
-		mode = normalizeMode(markerMatch[1] ?? "");
-		explicitTitle = (markerMatch[2] ?? "").trim();
-		cursor++;
+	// (1) Optional mode-marker line; without one the mode is "new".
+	const marker = MARKER_RE.exec(reader.peek());
+	const mode = marker ? normalizeMode(marker[1] ?? "") : "new";
+	if (marker) reader.take();
+	let explicitTitle = (marker?.[2] ?? "").trim();
+	let sessionName: string | undefined;
 
-		// (2) Bare marker line: the title may come after future reserved-field lines.
-		if (explicitTitle === "") {
-			while (cursor < entryLines.length) {
-				const line = (entryLines[cursor] ?? "").trim();
-				if (line === "") {
-					cursor++;
-					continue;
-				}
-				const fieldMatch = FIELD_LINE_RE.exec(line);
-				if (fieldMatch && RESERVED_FIELD_KEYS.has(fieldMatch[1] ?? "")) {
-					// Ignored until now, which let a setting that applies to nothing go unnoticed.
-					throw new ManifestParseError(
-						`Task ${oneBasedIndex}: the field "${fieldMatch[1]}:" is not supported; only "name:" is`,
-						oneBasedIndex,
-					);
-				}
-				if (fieldMatch && fieldMatch[1] === "name") {
-					const value = (fieldMatch[2] ?? "").trim();
-					if (value === "") {
-						throw new ManifestParseError(`Task ${oneBasedIndex}: the name field cannot be empty`, oneBasedIndex);
-					}
-					sessionName = value; // Repeated `name:`: the last one wins.
-					cursor++;
-					continue;
-				}
-				break; // First non-field line = title.
-			}
-			if (sessionName !== undefined && mode === "continue") {
-				throw new ManifestParseError(`Task ${oneBasedIndex}: the name field applies to [new] tasks only`, oneBasedIndex);
-			}
-			if (cursor < entryLines.length) {
-				explicitTitle = (entryLines[cursor] ?? "").trim();
-				cursor++;
-			}
-		}
-	} else {
+	if (marker && explicitTitle === "") {
+		// (2) Bare marker line: field lines may follow, and the title after them.
+		const afterFields = readTitleAfterFields(reader, oneBasedIndex, mode);
+		sessionName = afterFields.name;
+		explicitTitle = afterFields.title;
+	} else if (!marker && !reader.done) {
 		// (3) No marker: first non-empty line = title.
-		if (cursor < entryLines.length) {
-			explicitTitle = (entryLines[cursor] ?? "").trim();
-			cursor++;
-		}
+		explicitTitle = reader.take().trim();
 	}
 
 	// (4) Remaining lines = prompt body.
-	const body = entryLines.slice(cursor).join("\n").replace(/^\n+/, "").replace(/\n+$/, "").trim();
+	const body = reader.rest();
 
 	if (explicitTitle === "" && body === "") {
 		// A marker with no content at all is an explicit writing mistake:
 		// raise instead of silently skipping.
-		if (markerMatch) {
-			throw new ManifestParseError(`Task ${oneBasedIndex} has an empty prompt`, oneBasedIndex);
-		}
+		if (marker) throw new ManifestParseError(`Task ${oneBasedIndex} has an empty prompt`, oneBasedIndex);
 		return undefined;
 	}
 
 	// Title fallback: single-line entries use the first body line as both title and prompt.
-	let title: string;
-	let prompt: string;
-	if (explicitTitle !== "") {
-		title = explicitTitle;
-		prompt = body !== "" ? body : explicitTitle;
-	} else {
-		title = firstLineOf(body);
-		prompt = body;
-	}
+	const title = explicitTitle !== "" ? explicitTitle : firstLineOf(body);
+	const prompt = explicitTitle !== "" && body === "" ? explicitTitle : body;
 
 	if (prompt === "") {
 		throw new ManifestParseError(`Task ${oneBasedIndex} (${title}) has an empty prompt`, oneBasedIndex);

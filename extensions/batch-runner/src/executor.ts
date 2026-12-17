@@ -373,116 +373,146 @@ async function runTask(d: ResolvedDeps, leg: BatchLeg, state: BatchState, i: num
 // Single attempt: drain queue → subscribe → send → await settled → judge
 // ============================================================================
 
-async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, onTick: () => void): Promise<AttemptResult> {
-	// (0) If queued messages / an unfinished run exist before sending, wait for
-	// them to drain (bounded so we never wait forever).
-	const drainDeadline = d.now() + PENDING_DRAIN_TIMEOUT_MS;
+/** What a send came to: nothing, when the run it started settled; or the failure to report. */
+type SendOutcome = { failed?: unknown };
+
+/** (0) Waits for the messages queued before the send to drain, so the prompt does not land behind them; bounded, so that a stuck queue costs no more than the wait. Returns what went wrong, or null. */
+async function drainQueued(d: ResolvedDeps, leg: BatchLeg): Promise<string | null> {
+	const deadline = d.now() + PENDING_DRAIN_TIMEOUT_MS;
 	while (leg.ctx.hasPendingMessages()) {
 		await leg.ctx.waitForIdle();
 		if (!leg.ctx.hasPendingMessages()) break;
-		if (d.now() > drainDeadline) {
-			return { outcome: "send-failed", error: "Gave up waiting for earlier queued messages to drain (5 minutes); this send was abandoned" };
-		}
+		if (d.now() > deadline) return "Gave up waiting for earlier queued messages to drain (5 minutes); this send was abandoned";
 		await d.sleep(200);
 	}
+	return null;
+}
+
+/**
+ * (2) Sends the prompt (expandPromptTemplates: true, matching manual input).
+ * What `send` returns is a promise, or void: pi's sendUserMessage returns void in
+ * some versions and a promise in others. A send that throws, or whose promise
+ * rejects, fails; `failure` says how for the first, the promise for the second.
+ */
+function sendPrompt(leg: BatchLeg, record: TaskRecord): { sent?: Promise<SendOutcome>; failure?: string } {
+	let returned: void | Promise<void>;
+	try {
+		returned = leg.send(record.prompt, { expandPromptTemplates: true });
+	} catch (e) {
+		return { failure: `Send failed: ${shortError(messageOf(e))}` };
+	}
+	debug(`send task=${record.index} promise=${returned instanceof Object ? "yes" : "void"}`);
+	if (!(returned instanceof Object) || typeof returned.then !== "function") return {};
+	return {
+		sent: returned.then(
+			(): SendOutcome => ({}),
+			(e: unknown): SendOutcome => ({ failed: e }),
+		),
+	};
+}
+
+/** What the wait for a run to settle watches. */
+interface Watch {
+	/** Resolves when the send's promise does, if there is one; to its failure when it rejected. */
+	sent?: Promise<SendOutcome>;
+	/** Resolves with the event when the run settles. */
+	settled: Promise<{ aborted: boolean }>;
+	/** The length of the session branch before the send: a branch that grew means a run happened, whatever the events say. */
+	branchLengthBefore: number;
+}
+
+/**
+ * (3) Waits for the run the send started to settle, looking every half second for
+ * a send that failed or a run that never started. Returns the failure to report,
+ * or null once the run settled.
+ */
+async function waitForSettled(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, watch: Watch, onTick: () => void): Promise<string | null> {
+	const startedAt = d.now();
+	const timeoutMs = d.sendFailTimeoutMs ?? 10_000;
+	// A void send has no promise to fail, and pi's prompt() has two async points
+	// before _startRun (input handler and auth probing over the network): isIdle
+	// stays true during slow auth, which would misjudge send-failure within the
+	// base window, so void sends get an extra grace period (60s total by default).
+	const effectiveTimeoutMs = watch.sent ? timeoutMs : timeoutMs + (d.sendFailVoidGraceMs ?? 50_000);
+
+	let settled = false;
+	void watch.settled.then(() => (settled = true));
+	let sent = false;
+	type Signal = { kind: "settled" | "tick" } | { kind: "sent"; outcome: SendOutcome };
+	const signals: (Promise<Signal> | undefined)[] = [
+		watch.settled.then(() => ({ kind: "settled" }) as Signal),
+		watch.sent?.then((outcome) => ({ kind: "sent", outcome }) as Signal),
+	];
+
+	for (;;) {
+		const racers: Promise<Signal>[] = [signals[0]!, d.sleep(500).then(() => ({ kind: "tick" }) as Signal)];
+		// Do not re-enqueue the send once it resolved: avoids a tight loop with no
+		// backoff when the send branch resolves early.
+		const sendSignal = signals[1];
+		if (sendSignal && !sent) racers.push(sendSignal);
+		const winner = await Promise.race(racers);
+
+		if (winner.kind === "settled") return null;
+		if (winner.kind === "sent") {
+			sent = true;
+			if (winner.outcome.failed !== undefined) return `Send failed: ${shortError(messageOf(winner.outcome.failed))}`;
+			if (settled) return null;
+			debug(`early-send-resolve task=${record.index}`);
+			// Extreme cases (message queued/delayed): the send promise resolved early
+			// but the turn has not settled yet; back off and keep waiting (ticks
+			// drive the loop from here on).
+			await d.sleep(250);
+			continue;
+		}
+		// A tick: refresh the status bar, and judge a run that never started.
+		onTick();
+		if (settled || d.now() - startedAt <= effectiveTimeoutMs || !leg.ctx.isIdle() || (watch.sent && !sent)) continue;
+		if (leg.ctx.sessionManager.getBranch().length > watch.branchLengthBefore) {
+			// The branch advanced: a run did happen, only the settled event never
+			// arrived (e.g. a broken event bridge after /reload).
+			return "The run ended without an agent_settled event (a /reload or a manual session switch probably broke the event bridge); stop the batch and start it again";
+		}
+		return `No run started within ${Math.round(effectiveTimeoutMs / 1000)}s of sending (check the model and authentication settings)`;
+	}
+}
+
+async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, onTick: () => void): Promise<AttemptResult> {
+	const drainFailure = await drainQueued(d, leg);
+	if (drainFailure) return { outcome: "send-failed", error: drainFailure };
 	await leg.ctx.waitForIdle(); // Make sure the agent is idle before sending.
 
 	// (1) Subscribe before sending (race safety: settled must be attached first).
 	let settledEvent: { aborted: boolean } | undefined;
-	let resolveSettled: () => void = () => {};
-	const settledP = new Promise<void>((resolve) => {
-		resolveSettled = resolve;
-	});
-	const off = d.settled.subscribe((e) => {
-		debug(`settled received task=${record.index}`);
-		settledEvent = e;
-		resolveSettled();
+	let off = () => {};
+	const settled = new Promise<{ aborted: boolean }>((resolve) => {
+		off = d.settled.subscribe((e) => {
+			debug(`settled received task=${record.index}`);
+			settledEvent = e;
+			resolve(e);
+		});
 	});
 
-	// (2) Send the prompt (expandPromptTemplates: true, matching manual input).
-	// Record the branch length before sending: if the watchdog fires and the
-	// branch has advanced, a run did happen but the agent_settled event was
-	// never delivered (broken event bridge) — distinct from "never started".
-	const branchLenBefore = leg.ctx.sessionManager.getBranch().length;
-	let sendPromise: Promise<void> | undefined;
-	try {
-		const ret: void | Promise<void> = leg.send(record.prompt, { expandPromptTemplates: true });
-		debug(`send task=${record.index} promise=${ret instanceof Object ? "yes" : "void"}`);
-		if (ret && typeof (ret as Promise<void>).then === "function") {
-			sendPromise = ret as Promise<void>;
-		}
-	} catch (e) {
+	// (2) Send the prompt.
+	const send = sendPrompt(leg, record);
+	if (send.failure) {
 		off();
-		return { outcome: "send-failed", error: `Send failed: ${shortError(messageOf(e))}` };
+		return { outcome: "send-failed", error: send.failure };
 	}
 
-	let sendResolved = false;
-	let sendError: unknown;
-	const sendP = sendPromise
-		? sendPromise.then(
-				() => {
-					sendResolved = true;
-				},
-				(e: unknown) => {
-					sendError = e;
-				},
-			)
-		: undefined;
-
-	// (3) Wait for settled / send failure / watchdog.
-	const startedAt = d.now();
-	const timeoutMs = d.sendFailTimeoutMs ?? 10_000;
-	// A void send (root-session pi.sendUserMessage without a returned Promise)
-	// has no sendP second signal, and pi's prompt() has two async points before
-	// _startRun (input handler and auth probing over the network): isIdle stays
-	// true during slow auth, which would misjudge send-failure within the base
-	// window, so void sends get an extra grace period (60s total by default).
-	const effectiveTimeoutMs = sendP ? timeoutMs : timeoutMs + (d.sendFailVoidGraceMs ?? 50_000);
-	const settledTag = settledP.then(() => "settled" as const);
-	const sendTag = sendP?.then(() => "send" as const);
+	let failure: string | null;
 	try {
-		for (;;) {
-			const racers: Promise<"settled" | "send" | "tick">[] = [settledTag, d.sleep(500).then(() => "tick" as const)];
-			// Do not re-enqueue sendTag once settled: avoids a tight loop with no
-			// backoff when the send branch resolves early.
-			if (sendTag && !sendResolved && sendError === undefined) racers.push(sendTag);
-			const winner = await Promise.race(racers);
-
-			if (winner === "settled") break;
-			if (winner === "send") {
-				if (sendError !== undefined) {
-					return { outcome: "send-failed", error: `Send failed: ${shortError(messageOf(sendError))}` };
-				}
-				if (!settledEvent) {
-					debug(`early-send-resolve task=${record.index}`);
-					// Extreme cases (message queued/delayed): the send promise resolved
-					// early but the turn has not settled yet; back off and keep waiting
-					// (sendP is no longer enqueued; ticks drive the loop from here on).
-					await d.sleep(250);
-					continue;
-				}
-				break;
-			}
-			// tick: refresh the status bar + send-failure watchdog.
-			onTick();
-			if (!settledEvent && d.now() - startedAt > effectiveTimeoutMs && leg.ctx.isIdle() && (!sendP || sendResolved)) {
-				if (leg.ctx.sessionManager.getBranch().length > branchLenBefore) {
-					// The branch advanced: a run did happen, only the settled event
-					// never arrived (e.g. a broken event bridge after /reload).
-					return {
-						outcome: "send-failed",
-						error: "The run ended without an agent_settled event (a /reload or a manual session switch probably broke the event bridge); stop the batch and start it again",
-					};
-				}
-				return {
-					outcome: "send-failed",
-					error: `No run started within ${Math.round(effectiveTimeoutMs / 1000)}s of sending (check the model and authentication settings)`,
-				};
-			}
-		}
+		// (3) Wait for settled / send failure / watchdog.
+		failure = await waitForSettled(
+			d,
+			leg,
+			record,
+			{ sent: send.sent, settled, branchLengthBefore: leg.ctx.sessionManager.getBranch().length },
+			onTick,
+		);
 	} finally {
 		off();
 	}
+	if (failure) return { outcome: "send-failed", error: failure };
 
 	// (4) Double check: waitForIdle after settled (normally returns immediately;
 	// messages queued meanwhile are waited out naturally).
