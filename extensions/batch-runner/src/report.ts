@@ -5,17 +5,12 @@
  * output: in English, like the notifications and dialogs.
  */
 
+import { formatDuration as formatMs, oneLine, truncate as cut } from "@pi-extensions/common";
 import { baseName, type BatchState, type TaskRecord } from "./types.ts";
 
-/** Formats milliseconds as 4m12s / 12s / 1h02m. */
+/** Elapsed time as the reports show it: `-` when there is none (a task that has not run), else as {@link formatMs} spells it. */
 export function formatDuration(ms: number): string {
-	if (!Number.isFinite(ms) || ms < 0) return "-";
-	const s = Math.round(ms / 1000);
-	if (s < 60) return `${s}s`;
-	const m = Math.floor(s / 60);
-	if (m < 60) return `${m}m${String(s % 60).padStart(2, "0")}s`;
-	const h = Math.floor(m / 60);
-	return `${h}h${String(m % 60).padStart(2, "0")}m`;
+	return Number.isFinite(ms) && ms >= 0 ? formatMs(ms) : "-";
 }
 
 export interface BatchCounts {
@@ -56,9 +51,9 @@ const STATUS_LABEL: Record<TaskRecord["status"], string> = {
 	skipped: "Skipped",
 };
 
+/** A title or an error on one line, cut to `max` characters. */
 function truncate(text: string, max: number): string {
-	const flat = text.replace(/\s+/g, " ").trim();
-	return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+	return cut(oneLine(text), max);
 }
 
 /** A markdown table cell: a pipe in the text would otherwise end the cell. */

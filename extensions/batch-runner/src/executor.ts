@@ -31,6 +31,7 @@
  *    module holds no module-level state that spans sessions.
  */
 
+import { messageOf, oneLine, sleep, truncate } from "@pi-extensions/common";
 import { debug } from "./debug.ts";
 import * as progress from "./progress.ts";
 import * as report from "./report.ts";
@@ -86,15 +87,9 @@ interface AttemptResult {
 	error?: string;
 }
 
-function msgOf(e: unknown): string {
-	return e instanceof Error ? e.message : String(e);
-}
-
 /** Flattens whitespace and truncates an error message, with a fallback label. */
 function shortError(text: string | undefined, max = 120): string {
-	const flat = (text ?? "").replace(/\s+/g, " ").trim();
-	if (!flat) return "Unknown error";
-	return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+	return truncate(oneLine(text ?? ""), max) || "Unknown error";
 }
 
 /** The dependencies once `withDefaults` has filled in now, sleep and bell. */
@@ -105,7 +100,7 @@ function withDefaults(deps: EngineDeps): ResolvedDeps {
 	return {
 		...deps,
 		now: deps.now ?? (() => Date.now()),
-		sleep: deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))),
+		sleep: deps.sleep ?? sleep,
 		bell:
 			deps.bell ??
 			(() => {
@@ -142,7 +137,7 @@ export async function startBatch(deps: EngineDeps, leg: BatchLeg, state: BatchSt
 		// Engine-level safety net: any unexpected exception must still finalize
 		// (summary + activeBatch cleanup).
 		try {
-			await finalizeBatch(d, leg, state, stop, `Internal error: ${shortError(msgOf(e))}`);
+			await finalizeBatch(d, leg, state, stop, `Internal error: ${shortError(messageOf(e))}`);
 		} catch {
 			deps.onBatchEnd?.();
 		}
@@ -176,7 +171,7 @@ async function startWithSwitch(
 	}
 	// Fallback: run in a fresh session.
 	leg.ctx.ui.notify(
-		`Could not resume session ${baseName(sessionFile)}: ${shortError(msgOf(switchError))}; running the task in a fresh session instead`,
+		`Could not resume session ${baseName(sessionFile)}: ${shortError(messageOf(switchError))}; running the task in a fresh session instead`,
 		"warning",
 	);
 	await startWithFresh(d, leg, state, index, stop);
@@ -418,7 +413,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 		}
 	} catch (e) {
 		off();
-		return { outcome: "send-failed", error: `Send failed: ${shortError(msgOf(e))}` };
+		return { outcome: "send-failed", error: `Send failed: ${shortError(messageOf(e))}` };
 	}
 
 	let sendResolved = false;
@@ -456,7 +451,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 			if (winner === "settled") break;
 			if (winner === "send") {
 				if (sendError !== undefined) {
-					return { outcome: "send-failed", error: `Send failed: ${shortError(msgOf(sendError))}` };
+					return { outcome: "send-failed", error: `Send failed: ${shortError(messageOf(sendError))}` };
 				}
 				if (!settledEvent) {
 					debug(`early-send-resolve task=${record.index}`);
@@ -553,7 +548,7 @@ async function finalizeBatch(d: ResolvedDeps, leg: BatchLeg, state: BatchState, 
 		progress.writeReport(state.listFile, report.renderReportMarkdown(state, endedAt));
 	} catch (e) {
 		try {
-			leg.ctx.ui.notify(`Could not write the summary report: ${shortError(msgOf(e))}`, "warning");
+			leg.ctx.ui.notify(`Could not write the summary report: ${shortError(messageOf(e))}`, "warning");
 		} catch {
 			// ignore
 		}

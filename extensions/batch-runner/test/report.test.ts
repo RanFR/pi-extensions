@@ -30,27 +30,14 @@ function makeState(tasks: TaskRecord[], overrides?: Partial<BatchState>): BatchS
 }
 
 describe("formatDuration", () => {
-	it("formats seconds", () => {
+	// The spelling itself is common's; what is batch-runner's is the dash for a task that has not run.
+	it("shows the elapsed time of a task as common spells it", () => {
 		expect(formatDuration(0)).toBe("0s");
-		expect(formatDuration(1_000)).toBe("1s");
-		expect(formatDuration(12_400)).toBe("12s");
-	});
-
-	it("rounds 59_999 up: first to 60s, then carries into minutes (pinned)", () => {
-		expect(formatDuration(59_999)).toBe("1m00s");
-	});
-
-	it("zero-pads minute format", () => {
-		expect(formatDuration(61_000)).toBe("1m01s");
 		expect(formatDuration(252_000)).toBe("4m12s");
-	});
-
-	it("zero-pads hour format", () => {
-		expect(formatDuration(3_600_000)).toBe("1h00m");
 		expect(formatDuration(3_732_000)).toBe("1h02m");
 	});
 
-	it("invalid input → -", () => {
+	it("shows a dash when there is no elapsed time to show", () => {
 		expect(formatDuration(-1)).toBe("-");
 		expect(formatDuration(Number.NaN)).toBe("-");
 		expect(formatDuration(Number.POSITIVE_INFINITY)).toBe("-");

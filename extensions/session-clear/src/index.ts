@@ -36,17 +36,12 @@
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { command } from "@pi-extensions/command-kit";
+import { PI_DEFAULT_THINKING_LEVEL, messageOf, sleep } from "@pi-extensions/common";
 import { CLEAR_ENTRY_TYPE, type ClearMarker, countConversationMessages, renderClearEntry } from "./marker.ts";
 import { type DiscardResult, discardSessionFile, keepName } from "./purge.ts";
 
 type ThinkingLevel = NonNullable<ExtensionCommandContext["thinkingLevel"]>;
 
-/**
- * pi's DEFAULT_THINKING_LEVEL (core/defaults.ts), which the package does not export: the level a
- * session starts with when neither its branch nor the settings name one. The integration test
- * fails when a pi release changes it.
- */
-const PI_DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
 /**
  * Attempts at the navigation before the command gives up. pi rejects it while a run or a
  * compaction counts as active, which can be the case for a moment after the abort settles.
@@ -54,16 +49,6 @@ const PI_DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
 const NAVIGATION_ATTEMPTS = 5;
 const NAVIGATION_RETRY_MS = 100;
 
-/** Resolves after `ms`. The timer does not keep pi alive on its own: it only ever bounds a wait. */
-function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => {
-		const timer = setTimeout(resolve, ms);
-		// `unref` is Node's; a runtime without it simply keeps the timer.
-		timer.unref?.();
-	});
-}
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const count = (messages: number) => `${messages} ${messages === 1 ? "message" : "messages"}`;
 
 /** What `/clear` reports once the leaf is back at the root. `pending`: messages are queued, and they go out with the next prompt. */
