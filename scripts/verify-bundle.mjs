@@ -34,6 +34,7 @@ const EXPECTED = {
 	"ask-user-question": { tools: ["ask_user_question"], commands: [] },
 	"codex-tools": { tools: [], commands: ["diff", "init", "recap", "review"] },
 	commit: { tools: [], commands: ["commit"] },
+	"compaction-progress": { tools: [], commands: ["compact-progress"] },
 	"batch-runner": { tools: [], commands: ["batch"] },
 	handoff: { tools: [], commands: ["handoff"] },
 	"plan-mode": { tools: [], commands: ["plan", "steps"] },
