@@ -19,6 +19,7 @@ beforeAll(() => {
 	initTheme();
 });
 
+const UP = "\x1b[A";
 const DOWN = "\x1b[B";
 const ENTER = "\r";
 const ESCAPE = "\x1b";
@@ -143,6 +144,38 @@ describe("ask_user_question: single-select", () => {
 
 		expect((await run).details).toMatchObject({ status: "answered", answers: [{ type: "other", label: "yes please", value: "yes please" }] });
 	});
+
+	it("Esc in the editor goes back to the list, which answers as before", async () => {
+		const { tool, ctx, overlays } = mount();
+		const run = tool.execute("call-1", CHOICE, undefined, undefined, ctx);
+		const { component } = overlays[0]!;
+		const text = () => component.render(80).join("\n");
+
+		for (let i = 0; i < 3; i++) component.handleInput?.(DOWN);
+		component.handleInput?.(ENTER);
+		expect(text()).toContain("Write your custom answer:");
+		component.handleInput?.(ESCAPE);
+		expect(text()).not.toContain("Write your custom answer:");
+		expect(text()).toMatch(/^> Other$/m);
+
+		component.handleInput?.(UP);
+		component.handleInput?.(ENTER);
+		expect((await run).details).toMatchObject({ status: "answered", answers: [{ type: "option", label: "C", index: 3 }] });
+	});
+
+	it("wraps a long question with every line starting where the first one does", () => {
+		const { tool, ctx, overlays } = mount();
+		tool.execute(
+			"call-1",
+			{ question: "A question long enough to wrap at twenty columns", options: [{ label: "A" }] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		const lines = overlays[0]!.component.render(20);
+		expect(lines[1]).toMatch(/^ A question/);
+		expect(lines[2]).toMatch(/^ \S/);
+	});
 });
 
 describe("ask_user_question: multi-select", () => {
@@ -179,6 +212,57 @@ describe("ask_user_question: multi-select", () => {
 			],
 		});
 		expect(result.content).toEqual([{ type: "text", text: "User selected:\n- 1. A\n- 3. C" }]);
+	});
+
+	it("Enter toggles a choice too, and Enter on Submit with nothing chosen keeps the dialog open", async () => {
+		const { tool, ctx, overlays } = mount();
+		const run = tool.execute("call-1", { ...CHOICE, multiSelect: true }, undefined, undefined, ctx);
+		const { component } = overlays[0]!;
+		const text = () => component.render(80).join("\n");
+		let settled = false;
+		void run.then(() => (settled = true));
+
+		// A, B, C, "Other": four steps down reach "Submit".
+		for (let i = 0; i < 4; i++) component.handleInput?.(DOWN);
+		component.handleInput?.(ENTER);
+		await Promise.resolve();
+		expect(settled).toBe(false);
+		expect(text()).toMatch(/^> ○ Submit$/m);
+
+		for (let i = 0; i < 4; i++) component.handleInput?.(UP);
+		component.handleInput?.(ENTER);
+		expect(text()).toMatch(/^> \[x\] 1\. A$/m);
+		for (let i = 0; i < 4; i++) component.handleInput?.(DOWN);
+		expect(text()).toMatch(/^> ✓ Submit \(1 selected\)$/m);
+		component.handleInput?.(ENTER);
+		expect((await run).details).toMatchObject({ status: "answered", answers: [{ type: "option", label: "A", index: 1 }] });
+	});
+
+	it("Space on 'Other' asks for the answer and keeps it among the choices; Space again unchooses it", async () => {
+		const { tool, ctx, overlays } = mount();
+		const run = tool.execute("call-1", { ...CHOICE, multiSelect: true }, undefined, undefined, ctx);
+		const { component } = overlays[0]!;
+		const text = () => component.render(80).join("\n");
+
+		for (let i = 0; i < 3; i++) component.handleInput?.(DOWN);
+		component.handleInput?.(SPACE);
+		expect(text()).toContain("Write your custom answer:");
+		for (const char of "zz") component.handleInput?.(char);
+		component.handleInput?.(ENTER);
+		expect(text()).toMatch(/^> \[x\] Other — zz$/m);
+
+		// Enter on a chosen "Other" edits the answer; leaving the editor keeps it.
+		component.handleInput?.(ENTER);
+		expect(text()).toContain("zz");
+		component.handleInput?.(ESCAPE);
+		expect(text()).toMatch(/^> \[x\] Other — zz$/m);
+
+		component.handleInput?.(SPACE);
+		expect(text()).toMatch(/^> \[ \] Other$/m);
+		expect(text()).toContain("Select at least one answer before submitting.");
+
+		component.handleInput?.(ESCAPE);
+		expect((await run).details).toMatchObject({ status: "cancelled", answers: [] });
 	});
 });
 

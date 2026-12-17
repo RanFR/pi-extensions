@@ -68,16 +68,14 @@ interface OtherAnswer {
 /** Discriminated union of everything the user can submit. */
 type AskAnswer = TextAnswer | OptionAnswer | OtherAnswer;
 
-/** Terminal state of a question. */
-type AskUserQuestionStatus = "answered" | "cancelled" | "unavailable";
-
-/** Interaction mode derived from the tool parameters. */
-type AskUserQuestionMode = "text" | "single-select" | "multi-select";
+/** The kinds of {@link AskAnswer}; the schema below offers the same list to the model. */
+const ANSWER_TYPES = ["text", "option", "other"] as const;
 
 /**
  * Structured payload attached to the tool result via `details`, letting
  * programmatic consumers (RPC hosts, other extensions) read the outcome
- * without parsing the human-readable text.
+ * without parsing the human-readable text. {@link AskUserQuestionResultSchema} describes this shape for the model;
+ * the two are written side by side, and differ in nothing but the spelling.
  */
 interface AskUserQuestionResultDetails {
 	status: AskUserQuestionStatus;
@@ -92,21 +90,30 @@ interface AskUserQuestionResultDetails {
 	/** Human-readable explanation for non-`answered` statuses. */
 	message?: string;
 }
+/** The states a question ends in; the schema below offers the same list to the model. */
+const STATUSES = ["answered", "cancelled", "unavailable"] as const;
+/** Terminal state of a question. */
+type AskUserQuestionStatus = (typeof STATUSES)[number];
+
+/** The ways to ask (see the module comment); the schema below offers the same list to the model. */
+const MODES = ["text", "single-select", "multi-select"] as const;
+/** Interaction mode derived from the tool parameters. */
+type AskUserQuestionMode = (typeof MODES)[number];
 
 /**
  * TypeBox schema of the `structuredContent` payload carried by every tool
- * result (mirrors {@link AskUserQuestionResultDetails}). Declared as the
+ * result and describes {@link AskUserQuestionResultDetails} for the model. Declared as the
  * tool's `outputSchema` so codemode scripts receive this object instead of
  * the text content.
  */
 const AskUserQuestionResultSchema = Type.Object({
-	status: StringEnum(["answered", "cancelled", "unavailable"] as const),
+	status: StringEnum(STATUSES),
 	question: Type.String(),
 	context: Type.Optional(Type.String()),
-	mode: StringEnum(["text", "single-select", "multi-select"] as const),
+	mode: StringEnum(MODES),
 	answers: Type.Array(
 		Type.Object({
-			type: StringEnum(["text", "option", "other"] as const),
+			type: StringEnum(ANSWER_TYPES),
 			label: Type.String(),
 			value: Type.String(),
 			index: Type.Optional(Type.Number()),
@@ -217,10 +224,10 @@ function addWrapped(lines: string[], text: string, width: number, indent = ""): 
  */
 function frameHeader(lines: string[], theme: Theme, width: number, question: string, context: string | undefined): void {
 	lines.push(truncateToWidth(theme.fg("accent", "─".repeat(width)), width));
-	addWrapped(lines, theme.fg("text", ` ${question}`), width);
+	addWrapped(lines, theme.fg("text", question), width, " ");
 	if (context) {
 		lines.push("");
-		addWrapped(lines, theme.fg("muted", ` ${context}`), width);
+		addWrapped(lines, theme.fg("muted", context), width, " ");
 	}
 	lines.push("");
 }
@@ -435,8 +442,160 @@ function connectAbortSignal<T>(signal: AbortSignal | undefined, done: (result: T
 	return finish;
 }
 
+/** What one of the list dialogs does with a row. The walking, the "Other" editor and the frame are {@link askList}'s; this is what differs between the two. */
+interface ListMode<R> {
+	/** Enter on a row that is not "Other": the answer to finish with, or null to stay in the dialog (a toggle, a "Submit" with nothing chosen). */
+	confirm(item: DisplayOption): R | null;
+	/** Space on a row; absent where Space does nothing. */
+	space?: (item: DisplayOption, dialog: Dialog<R>) => void;
+	/** What the "Other" editor opens with, and keeps when it is left: nothing, or the custom answer given before. */
+	otherText(): string;
+	/** What becomes of a custom answer typed into the editor. */
+	submitOther(text: string, dialog: Dialog<R>): void;
+	/** The rows between the header and the hints. */
+	rows(focused: number, theme: Theme, paint: Painter): void;
+	/** The hints under the list while no editor is open. */
+	hints(theme: Theme): string[];
+	/** What Enter is called in the editor: the single list submits the answer with it, the multi list saves it among the others. */
+	editConfirmHint: "submit" | "save";
+}
+
+/** What a {@link ListMode} hook may do to the dialog it is part of. */
+interface Dialog<R> {
+	finish(answer: R): void;
+	refresh(): void;
+	/** Opens the "Other" editor, on what `otherText` of the mode gives. */
+	openEditor(): void;
+}
+
+/** How a {@link ListMode} puts text into the frame. */
+interface Painter {
+	/** A line of the frame, cut to its width. */
+	line(text: string): void;
+	/** Text wrapped to the frame's width, every line starting with `indent`. */
+	wrapped(text: string, indent: string): void;
+}
+
+/** The row that opens the inline editor, at the end of every list. */
+function otherItem(options: AskOption[]): DisplayOption {
+	return { id: "other", label: getOtherLabel(options), value: "__other__", isOther: true };
+}
+
+/** `> ` before the row with the focus, two spaces before the others. */
+function focusPrefix(theme: Theme, focused: boolean): string {
+	return focused ? theme.fg("accent", "> ") : "  ";
+}
+
 /**
- * Shows a single-select list (options + "Other") and resolves with the
+ * Shows a list of rows and resolves with what `confirm` or `submitOther` of
+ * `mode` finishes with, or with `null` if the dialog was cancelled or aborted.
+ *
+ * Keyboard: ↑/↓ (or j/k) walk, Enter confirms a row, Esc cancels. Confirming
+ * "Other" opens the inline editor; Enter there submits what was typed, Esc
+ * there goes back to the list.
+ */
+function askList<R>(
+	ctx: ExtensionToolContext,
+	question: string,
+	context: string | undefined,
+	items: DisplayOption[],
+	signal: AbortSignal | undefined,
+	mode: ListMode<R>,
+): Promise<R | null> {
+	return ctx.ui.custom<R | null>((tui, theme, keybindings, done) => {
+		const finish = connectAbortSignal<R | null>(signal, done);
+		let optionIndex = 0;
+		let editMode = false;
+		const editor = new Editor(tui, createEditorTheme(theme));
+
+		const dialog: Dialog<R> = {
+			finish,
+			refresh: () => {
+				frame.invalidate();
+				tui.requestRender();
+			},
+			openEditor: () => {
+				editMode = true;
+				editor.setText(mode.otherText());
+				dialog.refresh();
+			},
+		};
+
+		// Empty input is ignored so the editor stays open.
+		editor.onSubmit = (value) => {
+			const trimmed = value.trim();
+			if (!trimmed) return;
+			mode.submitOther(trimmed, dialog);
+			editMode = false;
+			dialog.refresh();
+		};
+
+		function handleInput(data: string) {
+			// The host's configuration, as pi hands it to the dialog: what the keys are set to is
+			// pi's to know, not this package's copy of the defaults.
+			const kb = keybindings;
+			if (editMode) {
+				if (kb.matches(data, "tui.select.cancel")) {
+					editMode = false;
+					editor.setText(mode.otherText());
+					dialog.refresh();
+					return;
+				}
+				editor.handleInput(data);
+				dialog.refresh();
+				return;
+			}
+
+			if (kb.matches(data, "tui.select.up") || data === "k") {
+				optionIndex = Math.max(0, optionIndex - 1);
+				dialog.refresh();
+				return;
+			}
+			if (kb.matches(data, "tui.select.down") || data === "j") {
+				optionIndex = Math.min(items.length - 1, optionIndex + 1);
+				dialog.refresh();
+				return;
+			}
+			const current = items[optionIndex];
+			if (mode.space && matchesKey(data, Key.space)) {
+				mode.space(current, dialog);
+				return;
+			}
+			if (kb.matches(data, "tui.select.confirm") || data === "\n") {
+				if (current.isOther) {
+					dialog.openEditor();
+					return;
+				}
+				const answer = mode.confirm(current);
+				if (answer !== null) finish(answer);
+				return;
+			}
+			if (kb.matches(data, "tui.select.cancel")) finish(null);
+		}
+
+		const frame = createFrameRenderer((width) => {
+			const lines: string[] = [];
+			const paint: Painter = {
+				line: (text) => void lines.push(truncateToWidth(text, width)),
+				wrapped: (text, indent) => addWrapped(lines, text, width, indent),
+			};
+			frameHeader(lines, theme, width, question, context);
+			mode.rows(optionIndex, theme, paint);
+			const hintLines: string[] = [];
+			if (editMode) {
+				frameEditorBlock(lines, theme, width, editor);
+				hintLines.push(` ${keyHint("tui.select.confirm", mode.editConfirmHint)}  ${keyHint("tui.select.cancel", "go back")}`);
+			} else hintLines.push(...mode.hints(theme));
+			frameFooter(lines, theme, width, hintLines);
+			return lines;
+		});
+
+		return { render: frame.render, invalidate: frame.invalidate, handleInput };
+	});
+}
+
+/**
+ * Shows a single-select list (the options, then "Other") and resolves with the
  * user's pick, or `null` if the dialog was cancelled or aborted.
  *
  * Keyboard: ↑/↓ (or j/k) navigate, Enter confirms, Esc cancels. Confirming
@@ -449,123 +608,27 @@ function askSingleChoice(
 	options: AskOption[],
 	signal: AbortSignal | undefined,
 ): Promise<AskAnswer | null> {
-	const otherLabel = getOtherLabel(options);
-	const allOptions: DisplayOption[] = [
-		...options.map((option, index) => ({
-			...option,
-			id: `option:${index}`,
-			index: index + 1,
-		})),
-		{ id: "other", label: otherLabel, value: "__other__", isOther: true },
-	];
-
-	return ctx.ui.custom<AskAnswer | null>((tui, theme, keybindings, done) => {
-		const finish = connectAbortSignal<AskAnswer | null>(signal, done);
-		let optionIndex = 0;
-		let editMode = false;
-		const editor = new Editor(tui, createEditorTheme(theme));
-
-		// Empty input is ignored so the editor stays open.
-		editor.onSubmit = (value) => {
-			const trimmed = value.trim();
-			if (!trimmed) return;
-			finish({ type: "other", label: trimmed, value: trimmed });
-		};
-
-		function refresh() {
-			frame.invalidate();
-			tui.requestRender();
-		}
-
-		function handleInput(data: string) {
-			// The host's configuration, as pi hands it to the dialog: what the keys are set to is
-			// pi's to know, not this package's copy of the defaults.
-			const kb = keybindings;
-			if (editMode) {
-				if (kb.matches(data, "tui.select.cancel")) {
-					editMode = false;
-					editor.setText("");
-					refresh();
-					return;
-				}
-				editor.handleInput(data);
-				refresh();
-				return;
-			}
-
-			if (kb.matches(data, "tui.select.up") || data === "k") {
-				optionIndex = Math.max(0, optionIndex - 1);
-				refresh();
-				return;
-			}
-			if (kb.matches(data, "tui.select.down") || data === "j") {
-				optionIndex = Math.min(allOptions.length - 1, optionIndex + 1);
-				refresh();
-				return;
-			}
-			if (kb.matches(data, "tui.select.confirm") || data === "\n") {
-				const selected = allOptions[optionIndex];
-				if (selected.isOther) {
-					editMode = true;
-					editor.setText("");
-					refresh();
-					return;
-				}
-				finish({
-					type: "option",
-					label: selected.label,
-					value: selected.value,
-					index: selected.index!,
-				});
-				return;
-			}
-			if (kb.matches(data, "tui.select.cancel")) {
-				finish(null);
-			}
-		}
-
-		const frame = createFrameRenderer((width) => {
-			const lines: string[] = [];
-			const add = (text: string) => lines.push(truncateToWidth(text, width));
-
-			frameHeader(lines, theme, width, question, context);
-
-			for (let i = 0; i < allOptions.length; i++) {
-				const option = allOptions[i];
-				const selected = i === optionIndex;
-				const prefix = selected ? theme.fg("accent", "> ") : "  ";
+	const items: DisplayOption[] = [...options.map((option, index) => ({ ...option, id: `option:${index}`, index: index + 1 })), otherItem(options)];
+	return askList<AskAnswer>(ctx, question, context, items, signal, {
+		confirm: (item) => ({ type: "option", label: item.label, value: item.value, index: item.index! }),
+		otherText: () => "",
+		submitOther: (text, dialog) => dialog.finish({ type: "other", label: text, value: text }),
+		rows(focused, theme, paint) {
+			for (let i = 0; i < items.length; i++) {
+				const option = items[i];
 				const label = option.isOther ? option.label : `${option.index}. ${option.label}`;
-				const styled = selected ? theme.fg("accent", label) : theme.fg("text", label);
-				add(`${prefix}${styled}`);
-				if (option.description) {
-					addWrapped(lines, theme.fg("muted", option.description), width, "     ");
-				}
+				paint.line(`${focusPrefix(theme, i === focused)}${theme.fg(i === focused ? "accent" : "text", label)}`);
+				if (option.description) paint.wrapped(theme.fg("muted", option.description), "     ");
 			}
-
-			const hintLines: string[] = [];
-			if (editMode) {
-				frameEditorBlock(lines, theme, width, editor);
-				hintLines.push(` ${keyHint("tui.select.confirm", "submit")}  ${keyHint("tui.select.cancel", "go back")}`);
-			} else {
-				hintLines.push(
-					` ${rawKeyHint("↑↓", "navigate")}  ${keyHint("tui.select.confirm", "select")}  ${keyHint("tui.select.cancel", "cancel")}`,
-				);
-			}
-			frameFooter(lines, theme, width, hintLines);
-			return lines;
-		});
-
-		return {
-			render: frame.render,
-			invalidate: frame.invalidate,
-			handleInput,
-		};
+		},
+		hints: () => [` ${rawKeyHint("↑↓", "navigate")}  ${keyHint("tui.select.confirm", "select")}  ${keyHint("tui.select.cancel", "cancel")}`],
+		editConfirmHint: "submit",
 	});
 }
 
 /**
- * Shows a checkbox list (options + "Other" + "Submit") and resolves with all
- * selected answers in canonical order (see {@link sortAnswers}), or `null`
+ * Shows a checkbox list (the options, then "Other", then "Submit") and resolves
+ * with all chosen answers in canonical order (see {@link sortAnswers}), or `null`
  * if the dialog was cancelled or aborted.
  *
  * Keyboard: ↑/↓ (or j/k) navigate, Space toggles, Enter toggles — or submits
@@ -579,185 +642,73 @@ function askMultiChoice(
 	options: AskOption[],
 	signal: AbortSignal | undefined,
 ): Promise<AskAnswer[] | null> {
-	const otherLabel = getOtherLabel(options);
-	const choiceItems: DisplayOption[] = options.map((option, index) => ({
-		...option,
-		id: `option:${index}`,
-		index: index + 1,
-	}));
-	const submitItem: DisplayOption = {
-		id: "submit",
-		label: "Submit",
-		value: "__submit__",
-		isSubmit: true,
-	};
-	const allItems: DisplayOption[] = [...choiceItems, { id: "other", label: otherLabel, value: "__other__", isOther: true }, submitItem];
+	const items: DisplayOption[] = [
+		...options.map((option, index) => ({ ...option, id: `option:${index}`, index: index + 1 })),
+		otherItem(options),
+		{ id: "submit", label: "Submit", value: "__submit__", isSubmit: true },
+	];
+	/** What is chosen, by row id; the order the answers leave in is {@link sortAnswers}'s. */
+	const selected = new Map<string, AskAnswer>();
+	const otherText = () => selected.get("other")?.label || "";
 
-	return ctx.ui.custom<AskAnswer[] | null>((tui, theme, keybindings, done) => {
-		const finish = connectAbortSignal<AskAnswer[] | null>(signal, done);
-		let optionIndex = 0;
-		let editMode = false;
-		const selected = new Map<string, AskAnswer>();
-		const editor = new Editor(tui, createEditorTheme(theme));
+	function toggle(item: DisplayOption) {
+		if (selected.has(item.id)) selected.delete(item.id);
+		else selected.set(item.id, { type: "option", label: item.label, value: item.value, index: item.index! });
+	}
 
-		// Empty input is ignored so the editor stays open.
-		editor.onSubmit = (value) => {
-			const trimmed = value.trim();
-			if (!trimmed) return;
-			selected.set("other", {
-				type: "other",
-				label: trimmed,
-				value: trimmed,
-			});
-			editMode = false;
-			refresh();
-		};
-
-		function refresh() {
-			frame.invalidate();
-			tui.requestRender();
-		}
-
-		function toggleOption(item: DisplayOption) {
-			if (selected.has(item.id)) {
-				selected.delete(item.id);
-			} else {
-				selected.set(item.id, {
-					type: "option",
-					label: item.label,
-					value: item.value,
-					index: item.index!,
-				});
-			}
-			refresh();
-		}
-
-		function handleInput(data: string) {
-			const kb = keybindings;
-			if (editMode) {
-				if (kb.matches(data, "tui.select.cancel")) {
-					editMode = false;
-					editor.setText(selected.get("other")?.label || "");
-					refresh();
-					return;
-				}
-				editor.handleInput(data);
-				refresh();
+	return askList<AskAnswer[]>(ctx, question, context, items, signal, {
+		confirm(item) {
+			// Enter on "Submit" resolves only with at least one answer chosen.
+			if (item.isSubmit) return selected.size > 0 ? sortAnswers([...selected.values()]) : null;
+			toggle(item);
+			return null;
+		},
+		space(item, dialog) {
+			if (item.isSubmit) return;
+			if (item.isOther) {
+				// Space on a chosen "Other" unchooses it; on one not chosen, it asks for the answer.
+				if (selected.has("other")) {
+					selected.delete("other");
+					dialog.refresh();
+				} else dialog.openEditor();
 				return;
 			}
-
-			if (kb.matches(data, "tui.select.up") || data === "k") {
-				optionIndex = Math.max(0, optionIndex - 1);
-				refresh();
-				return;
-			}
-			if (kb.matches(data, "tui.select.down") || data === "j") {
-				optionIndex = Math.min(allItems.length - 1, optionIndex + 1);
-				refresh();
-				return;
-			}
-
-			const current = allItems[optionIndex];
-			if (matchesKey(data, Key.space)) {
-				if (current.isSubmit) return;
-				if (current.isOther) {
-					if (selected.has("other")) {
-						selected.delete("other");
-						refresh();
-					} else {
-						editMode = true;
-						editor.setText("");
-						refresh();
-					}
-					return;
-				}
-				toggleOption(current);
-				return;
-			}
-
-			if (kb.matches(data, "tui.select.confirm") || data === "\n") {
-				// Enter on "Submit" resolves only with at least one answer chosen.
-				if (current.isSubmit) {
-					if (selected.size > 0) {
-						finish(sortAnswers(Array.from(selected.values())));
-					}
-					return;
-				}
-				if (current.isOther) {
-					editMode = true;
-					editor.setText(selected.get("other")?.label || "");
-					refresh();
-					return;
-				}
-				toggleOption(current);
-				return;
-			}
-
-			if (kb.matches(data, "tui.select.cancel")) {
-				finish(null);
-			}
-		}
-
-		const frame = createFrameRenderer((width) => {
-			const lines: string[] = [];
-			const add = (text: string) => lines.push(truncateToWidth(text, width));
-
-			frameHeader(lines, theme, width, question, context);
-
-			for (let i = 0; i < allItems.length; i++) {
-				const item = allItems[i];
-				const isFocused = i === optionIndex;
-				const prefix = isFocused ? theme.fg("accent", "> ") : "  ";
-
+			toggle(item);
+			dialog.refresh();
+		},
+		otherText,
+		submitOther: (text) => void selected.set("other", { type: "other", label: text, value: text }),
+		rows(focused, theme, paint) {
+			for (let i = 0; i < items.length; i++) {
+				const item = items[i];
+				const isFocused = i === focused;
+				const prefix = focusPrefix(theme, isFocused);
 				if (item.isSubmit) {
 					const label = selected.size > 0 ? `✓ ${item.label} (${selected.size} selected)` : `○ ${item.label}`;
-					const styled = isFocused ? theme.fg("accent", label) : theme.fg(selected.size > 0 ? "success" : "dim", label);
-					add(`${prefix}${styled}`);
+					paint.line(`${prefix}${theme.fg(isFocused ? "accent" : selected.size > 0 ? "success" : "dim", label)}`);
 					continue;
 				}
-
 				if (item.isOther) {
 					const other = selected.get("other");
-					const marker = other ? "[x]" : "[ ]";
-					const suffix = other ? ` — ${other.label}` : "";
-					const styled = isFocused
-						? theme.fg("accent", `${marker} ${item.label}${suffix}`)
-						: theme.fg(other ? "success" : "text", `${marker} ${item.label}${suffix}`);
-					add(`${prefix}${styled}`);
+					const label = `${other ? "[x]" : "[ ]"} ${item.label}${other ? ` — ${other.label}` : ""}`;
+					paint.line(`${prefix}${theme.fg(isFocused ? "accent" : other ? "success" : "text", label)}`);
 					continue;
 				}
-
 				const checked = selected.has(item.id);
-				const marker = checked ? "[x]" : "[ ]";
-				const label = `${marker} ${item.index}. ${item.label}`;
-				const styled = isFocused ? theme.fg("accent", label) : theme.fg(checked ? "success" : "text", label);
-				add(`${prefix}${styled}`);
-				if (item.description) {
-					addWrapped(lines, theme.fg("muted", item.description), width, "     ");
-				}
+				const label = `${checked ? "[x]" : "[ ]"} ${item.index}. ${item.label}`;
+				paint.line(`${prefix}${theme.fg(isFocused ? "accent" : checked ? "success" : "text", label)}`);
+				if (item.description) paint.wrapped(theme.fg("muted", item.description), "     ");
 			}
-
-			const hintLines: string[] = [];
-			if (editMode) {
-				frameEditorBlock(lines, theme, width, editor);
-				hintLines.push(` ${keyHint("tui.select.confirm", "save")}  ${keyHint("tui.select.cancel", "go back")}`);
-			} else {
-				if (selected.size === 0) {
-					hintLines.push(theme.fg("warning", " Select at least one answer before submitting."));
-				}
-				hintLines.push(
-					` ${rawKeyHint("↑↓", "navigate")}  ${rawKeyHint("Space", "toggle")}  ${keyHint("tui.select.confirm", "toggle/submit")}  ${keyHint("tui.select.cancel", "cancel")}`,
-				);
-			}
-			frameFooter(lines, theme, width, hintLines);
-			return lines;
-		});
-
-		return {
-			render: frame.render,
-			invalidate: frame.invalidate,
-			handleInput,
-		};
+		},
+		hints(theme) {
+			const hints: string[] = [];
+			if (selected.size === 0) hints.push(theme.fg("warning", " Select at least one answer before submitting."));
+			hints.push(
+				` ${rawKeyHint("↑↓", "navigate")}  ${rawKeyHint("Space", "toggle")}  ${keyHint("tui.select.confirm", "toggle/submit")}  ${keyHint("tui.select.cancel", "cancel")}`,
+			);
+			return hints;
+		},
+		editConfirmHint: "save",
 	});
 }
 
