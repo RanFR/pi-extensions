@@ -21,7 +21,21 @@ type Position =
 	| { kind: "none" }
 	/** The value of an option whose name is the last word before the cursor. */
 	| { kind: "value"; flag: FlagModel }
-	| { kind: "word"; action: ActionModel; used: readonly FlagModel[]; filled: number; first: boolean; flagsEnded: boolean };
+	| WordPosition;
+
+/** A word to type: what the words before it leave room for. */
+interface WordPosition {
+	kind: "word";
+	action: ActionModel;
+	/** The options already on the line. */
+	used: readonly FlagModel[];
+	/** How many positional parameters are filled. */
+	filled: number;
+	/** Nothing is typed yet: a subcommand may come. */
+	first: boolean;
+	/** `--` was typed: no option may follow. */
+	flagsEnded: boolean;
+}
 
 const NONE: Position = { kind: "none" };
 
@@ -41,35 +55,51 @@ export async function complete(command: CommandModel, typed: string): Promise<Au
 	if (position.kind === "none") return null;
 
 	const items: AutocompleteItem[] = [];
-	if (position.kind === "value") {
-		const found = position.flag.complete ? await position.flag.complete(input) : choices(position.flag, input.prefix);
-		items.push(...found);
-	} else {
-		const { action, used, filled, first, flagsEnded } = position;
-		if (first) {
-			for (const sub of command.subs) {
-				if (sub.word.startsWith(input.prefix)) items.push({ value: sub.word, label: sub.word, description: sub.summary });
-			}
-			if (HELP_WORD.startsWith(input.prefix)) items.push({ value: HELP_WORD, label: HELP_WORD, description: HELP_DESCRIPTION });
-		}
-		if (!flagsEnded) {
-			for (const flag of action.flags) {
-				if (used.includes(flag)) continue;
-				const spelling = flag.spellings.find((candidate) => candidate.startsWith(input.prefix));
-				if (spelling) items.push({ value: spelling, label: spelling, description: flag.description });
-			}
-			// The help is a flag like the others, and is offered where they are: after a dash.
-			if (input.prefix.startsWith("-")) {
-				for (const spelling of HELP_SPELLINGS) {
-					if (spelling.startsWith(input.prefix)) items.push({ value: spelling, label: spelling, description: HELP_DESCRIPTION });
-				}
-			}
-		}
-		const param = action.params[filled];
-		// A completer of its own names what to offer; otherwise the choices do, and a parameter with neither offers nothing.
-		if (param) items.push(...(param.complete ? await param.complete(input) : choices(param, input.prefix)));
-	}
+	if (position.kind === "value") items.push(...(await values(position.flag, input)));
+	else items.push(...(await words(command, position, input)));
 	return items.length > 0 ? items.map(item) : null;
+}
+
+/** What may come where a word goes: a subcommand, an option, the value of the next parameter. */
+async function words(command: CommandModel, position: WordPosition, input: CompletionInput): Promise<AutocompleteItem[]> {
+	const { action, used, filled, first, flagsEnded } = position;
+	return [
+		...(first ? subcommands(command, input.prefix) : []),
+		...(flagsEnded ? [] : options(action, used, input.prefix)),
+		...(await values(action.params[filled], input)),
+	];
+}
+
+/** The subcommands that start with the prefix, and the help, which is a word like them. */
+function subcommands(command: CommandModel, prefix: string): AutocompleteItem[] {
+	const items = command.subs
+		.filter((sub) => sub.word.startsWith(prefix))
+		.map((sub) => ({ value: sub.word, label: sub.word, description: sub.summary }));
+	if (HELP_WORD.startsWith(prefix)) items.push({ value: HELP_WORD, label: HELP_WORD, description: HELP_DESCRIPTION });
+	return items;
+}
+
+/** The options not yet on the line, each in the first of its spellings that starts with the prefix; and the help where they are. */
+function options(action: ActionModel, used: readonly FlagModel[], prefix: string): AutocompleteItem[] {
+	const items: AutocompleteItem[] = [];
+	for (const flag of action.flags) {
+		if (used.includes(flag)) continue;
+		const spelling = flag.spellings.find((candidate) => candidate.startsWith(prefix));
+		if (spelling) items.push({ value: spelling, label: spelling, description: flag.description });
+	}
+	// The help is a flag like the others, and is offered where they are: after a dash.
+	if (prefix.startsWith("-")) {
+		for (const spelling of HELP_SPELLINGS) {
+			if (spelling.startsWith(prefix)) items.push({ value: spelling, label: spelling, description: HELP_DESCRIPTION });
+		}
+	}
+	return items;
+}
+
+/** What an option with a value, or a parameter, takes. A completer of its own names what to offer; otherwise the choices do, and one with neither offers nothing. */
+async function values(target: FlagModel | ParamModel | undefined, input: CompletionInput): Promise<AutocompleteItem[]> {
+	if (!target) return [];
+	return target.complete ? target.complete(input) : choices(target, input.prefix);
 }
 
 /** The words before the cursor, read like the parser reads them. */

@@ -52,16 +52,7 @@ export function parse(command: CommandModel, raw: string): Outcome {
 		if (!flagsEnded && word === HELP_WORD && tokens.length === 1) return HELP;
 		if (!flagsEnded && word.startsWith("-")) {
 			if (HELP_SPELLINGS.includes(word)) return HELP;
-			const flag = findFlag(action, word);
-			if (!flag) throw new UsageError(`Unknown option "${word}".`);
-			if (flag.switch) {
-				args.flags[flag.name] = true;
-				continue;
-			}
-			const value = tokens[i + 1];
-			if (!value) throw new UsageError(`Missing the value of ${lead(flag)}.`);
-			args.flags[flag.name] = readValue(flag, value.value);
-			i += 1;
+			i += readFlag(action, args, tokens, i);
 			continue;
 		}
 		const param = unfilled[0];
@@ -85,9 +76,24 @@ export function parse(command: CommandModel, raw: string): Outcome {
 	return { kind: "run", action, args };
 }
 
-/** The flag of this action that a word spells, by its long name or by an alias. */
-function findFlag(action: ActionModel, word: string): FlagModel | undefined {
-	return action.flags.find((flag) => flag.spellings.includes(word));
+/**
+ * Reads the option at `at` into `args`: a switch as on, one with a value together with the
+ * token after it. Returns how many tokens the option took beyond its name.
+ *
+ * @throws {UsageError} For an option the action does not have, or one whose value is missing.
+ */
+function readFlag(action: ActionModel, args: ParsedArgs, tokens: readonly Token[], at: number): number {
+	const word = tokens[at]?.value ?? "";
+	const flag = action.flags.find((candidate) => candidate.spellings.includes(word));
+	if (!flag) throw new UsageError(`Unknown option "${word}".`);
+	if (flag.switch) {
+		args.flags[flag.name] = true;
+		return 0;
+	}
+	const value = tokens[at + 1];
+	if (!value) throw new UsageError(`Missing the value of ${lead(flag)}.`);
+	args.flags[flag.name] = readValue(flag, value.value);
+	return 1;
 }
 
 function readParam(param: ParamModel, raw: string): unknown {

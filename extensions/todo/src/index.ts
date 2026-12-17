@@ -208,7 +208,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_compact", async () => syncTodosToContext());
 
 	// Register the todo tool for the LLM
-	pi.registerTool({
+	pi.registerTool<typeof TodoParams, TodoDetails>({
 		name: "todo",
 		label: "Todo",
 		description:
@@ -231,7 +231,7 @@ export default function (pi: ExtensionAPI) {
 							action: "list",
 							todos: snapshot(),
 							nextId,
-						} as TodoDetails,
+						},
 					};
 
 				case "add": {
@@ -243,7 +243,7 @@ export default function (pi: ExtensionAPI) {
 								todos: snapshot(),
 								nextId,
 								error: "text required",
-							} as TodoDetails,
+							},
 							isError: true,
 						};
 					}
@@ -264,7 +264,7 @@ export default function (pi: ExtensionAPI) {
 							action: "add",
 							todos: snapshot(),
 							nextId,
-						} as TodoDetails,
+						},
 					};
 				}
 
@@ -277,7 +277,7 @@ export default function (pi: ExtensionAPI) {
 								todos: snapshot(),
 								nextId,
 								error: "items required",
-							} as TodoDetails,
+							},
 							isError: true,
 						};
 					}
@@ -299,7 +299,7 @@ export default function (pi: ExtensionAPI) {
 							action: "set",
 							todos: snapshot(),
 							nextId,
-						} as TodoDetails,
+						},
 					};
 				}
 
@@ -312,7 +312,7 @@ export default function (pi: ExtensionAPI) {
 								todos: snapshot(),
 								nextId,
 								error: "id required",
-							} as TodoDetails,
+							},
 							isError: true,
 						};
 					}
@@ -325,7 +325,7 @@ export default function (pi: ExtensionAPI) {
 								todos: snapshot(),
 								nextId,
 								error: `#${params.id} not found`,
-							} as TodoDetails,
+							},
 							isError: true,
 						};
 					}
@@ -341,7 +341,7 @@ export default function (pi: ExtensionAPI) {
 							action: "toggle",
 							todos: snapshot(),
 							nextId,
-						} as TodoDetails,
+						},
 					};
 				}
 
@@ -356,7 +356,7 @@ export default function (pi: ExtensionAPI) {
 								text: `Cleared ${count} todos\n\n${formatTodos()}`,
 							},
 						],
-						details: { action: "clear", todos: [], nextId: 1 } as TodoDetails,
+						details: { action: "clear", todos: [], nextId: 1 },
 					};
 				}
 
@@ -368,7 +368,7 @@ export default function (pi: ExtensionAPI) {
 							todos: snapshot(),
 							nextId,
 							error: `unknown action: ${params.action}`,
-						} as TodoDetails,
+						},
 					};
 			}
 		},
@@ -383,7 +383,7 @@ export default function (pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded }, theme, _context) {
-			const details = result.details as TodoDetails | undefined;
+			const details = result.details;
 			if (!details) {
 				const text = result.content[0];
 				return new Text(text?.type === "text" ? text.text : "", 0, 0);
@@ -394,23 +394,24 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			const todoList = details.todos;
+			/** The rows of the list: at most five unless expanded, and a line for how many are left out. */
+			const rows = (todos: Todo[]): string => {
+				let text = "";
+				for (const t of expanded ? todos : todos.slice(0, 5)) {
+					const check = t.done ? theme.fg("success", "✓") : theme.fg("dim", "○");
+					const itemText = t.done ? theme.fg("dim", t.text) : theme.fg("muted", t.text);
+					text += `\n${check} ${theme.fg("accent", `#${t.id}`)} ${itemText}`;
+				}
+				if (!expanded && todos.length > 5) text += `\n${theme.fg("dim", `... ${todos.length - 5} more`)}`;
+				return text;
+			};
 
 			switch (details.action) {
 				case "list": {
 					if (todoList.length === 0) {
 						return new Text(theme.fg("dim", "No todos"), 0, 0);
 					}
-					let listText = theme.fg("muted", `${todoList.length} todo(s):`);
-					const display = expanded ? todoList : todoList.slice(0, 5);
-					for (const t of display) {
-						const check = t.done ? theme.fg("success", "✓") : theme.fg("dim", "○");
-						const itemText = t.done ? theme.fg("dim", t.text) : theme.fg("muted", t.text);
-						listText += `\n${check} ${theme.fg("accent", `#${t.id}`)} ${itemText}`;
-					}
-					if (!expanded && todoList.length > 5) {
-						listText += `\n${theme.fg("dim", `... ${todoList.length - 5} more`)}`;
-					}
-					return new Text(listText, 0, 0);
+					return new Text(theme.fg("muted", `${todoList.length} todo(s):`) + rows(todoList), 0, 0);
 				}
 
 				case "add": {
@@ -426,16 +427,7 @@ export default function (pi: ExtensionAPI) {
 				}
 
 				case "set": {
-					let listText = theme.fg("success", "✓ ") + theme.fg("muted", `Set ${todoList.length} todo(s)`);
-					const display = expanded ? todoList : todoList.slice(0, 5);
-					for (const t of display) {
-						const check = t.done ? theme.fg("success", "✓") : theme.fg("dim", "○");
-						listText += `\n${check} ${theme.fg("accent", `#${t.id}`)} ${theme.fg("muted", t.text)}`;
-					}
-					if (!expanded && todoList.length > 5) {
-						listText += `\n${theme.fg("dim", `... ${todoList.length - 5} more`)}`;
-					}
-					return new Text(listText, 0, 0);
+					return new Text(theme.fg("success", "✓ ") + theme.fg("muted", `Set ${todoList.length} todo(s)`) + rows(todoList), 0, 0);
 				}
 
 				case "clear":
