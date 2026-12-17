@@ -32,6 +32,7 @@ import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { allCommands } from "./lib/bundle-surface.mjs";
+import { FORMER_FOLDER_NAMES, LEGACY_SINGLE_FILES } from "./lib/legacy-layout.mjs";
 import { locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
 
 /**
@@ -65,20 +66,6 @@ import { locatePiPackage, repoRoot } from "./lib/pi-package.mjs";
  * @param {import("node:fs").Dirent<string>} entry
  * @returns {"copy" | "skip"}
  */
-
-/**
- * Extensions that used to be single files directly under extensions/ (the pi-config
- * layout). INSTALL.md tells the offline machine to remove them, because the folder of the
- * same name registers the same tools and pi would refuse to load one of the two.
- */
-const LEGACY_SINGLE_FILES = ["ask-user-question.ts", "shell-timeout.ts", "todo.ts"];
-
-/**
- * Extension folders that were renamed, under the names they had before. A folder an earlier
- * bundle left under the old name registers the same tools and commands as the new one, so
- * INSTALL.md has it removed with the rest of the old layout.
- */
-const FORMER_FOLDER_NAMES = ["pi-batch-runner", "pi-schedule-prompt"];
 
 /** Packages pi maps to its own copies at load time; a bundle must never carry them. */
 const HOST_PROVIDED = /^(?:@earendil-works|@mariozechner)\/|^typebox(?:\/|$)|^@sinclair\/typebox(?:\/|$)/;

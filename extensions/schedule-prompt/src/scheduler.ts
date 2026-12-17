@@ -813,17 +813,11 @@ export class CronScheduler {
 	}
 }
 
+/** What the fixed forms read as; the `every N` forms are read by the rules in {@link humanizeCron}. */
 const HUMANIZED_CRON: Record<string, string> = {
 	"* * * * * *": "every second",
 	"0 * * * * *": "every minute",
-	"0 */5 * * * *": "every 5 min",
-	"0 */10 * * * *": "every 10 min",
-	"0 */15 * * * *": "every 15 min",
-	"0 */30 * * * *": "every 30 min",
 	"0 0 * * * *": "every hour",
-	"0 0 */2 * * *": "every 2 hours",
-	"0 0 */3 * * *": "every 3 hours",
-	"0 0 */6 * * *": "every 6 hours",
 	"0 0 0 * * *": "daily",
 	"0 0 0 * * 0": "weekly",
 	"0 0 0 1 * *": "monthly",
@@ -832,7 +826,7 @@ const HUMANIZED_CRON: Record<string, string> = {
 	"0 0 0 * * 0,6": "weekends",
 };
 
-/** Human-readable form of a 6-field cron expression for common patterns.
+/** Human-readable form of a 6-field cron expression for common patterns: `every 5 min`, `every 2h`, `daily at 9:00`.
  *  Falls back to the raw expression for anything not recognized — never
  *  guesses a wrong description. Callers truncate for column-width displays. */
 export function humanizeCron(expression: string): string {

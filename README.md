@@ -54,7 +54,8 @@
 │   ├── verify-bundle.mjs              用 pi 真实的扩展加载器加载暂存产物，断言 0 错误 + 期望的工具 / 命令
 │   ├── pack.mjs                       暂存 → 拷贝运行时依赖 → 跨平台检查 → 导入检查 → verify → tar.gz / zip / sha256 / manifest
 │   ├── lib/pi-package.mjs             定位用来验证的 pi（已安装的 release 优先，其次 node_modules）
-│   └── lib/bundle-surface.mjs        每个扩展注册的工具与命令——唯一一份清单：verify 据此核对产物，INSTALL.md 据此写可用命令，command-contract 测试据此核对源码
+│   ├── lib/bundle-surface.mjs        每个扩展注册的工具与命令——唯一一份清单：verify 据此核对产物，INSTALL.md 据此写可用命令，command-contract 测试据此核对源码
+│   └── lib/legacy-layout.mjs         旧布局的残留（散文件、改名前的目录名）：link.mjs 与 pack.mjs 都要认；离线机装过一次新布局后连同类测试一起删
 ├── LICENSE / THIRD_PARTY_LICENSES.md  本仓库自身的 MIT 许可 / 随包的第三方许可声明（两个文件都进离线包）
 └── dist/                              npm run pack 的产物（gitignore）
 ```

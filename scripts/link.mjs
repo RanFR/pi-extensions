@@ -38,6 +38,7 @@ import {
 	unlinkSync,
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
+import { FORMER_FOLDER_NAMES } from "./lib/legacy-layout.mjs";
 import { defaultAgentDir, repoRoot } from "./lib/pi-package.mjs";
 
 const args = process.argv.slice(2);
@@ -64,14 +65,8 @@ const agentDir = resolve(options.agentDir);
 const extensionsDir = join(agentDir, "extensions");
 const sourceRoot = join(repoRoot, "extensions");
 
-/**
- * Folders that were renamed, new name -> former name. Whatever an agent directory holds
- * under the former name registers the same tools and commands as the renamed folder.
- */
-const FORMER_NAMES = new Map([
-	["batch-runner", "pi-batch-runner"],
-	["schedule-prompt", "pi-schedule-prompt"],
-]);
+/** Folders that were renamed, new name -> former name (the `pi-` prefix is what the rename took off). */
+const FORMER_NAMES = new Map(FORMER_FOLDER_NAMES.map((former) => [former.replace(/^pi-/, ""), former]));
 
 /** Where an agent directory holds `extension` under its former name, when it had one. @param {string} extension */
 function formerLink(extension) {
