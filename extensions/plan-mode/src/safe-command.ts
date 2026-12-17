@@ -5,7 +5,8 @@
  * the point: `git status && git clean -fd` is two commands, and so are
  * `echo $(git clean -fd)`, `ls | xargs git clean` and `cat f && sed -i s/a/b/ f`. The
  * line is cut into its commands first — at `;`, `&&`, `||`, `|`, newlines, parentheses and
- * inside command and process substitutions, with quotes respected — and then each command
+ * inside command, process and arithmetic substitutions (bash runs the command substitutions
+ * an arithmetic expansion contains), with quotes respected — and then each command
  * has to pass on its own:
  *
  * - its first word names a command that only reads. That is an allowlist, not a denylist
@@ -14,6 +15,8 @@
  * - nothing is written: an output redirection may only go to /dev/null or duplicate a file
  *   descriptor, and commands that can write through an option are checked for those
  *   options (`find -delete`, `sort -o`, `sed -i`, `git branch <name>`, `curl -o`, ...).
+ * - a script or a program is given on the command line, where it can be read: one that comes
+ *   from a file is refused (`awk -f`, `sed -f`).
  *
  * This is a guardrail against a model that tries to change things while it explores, not
  * a sandbox: awk, sed and PowerShell script blocks are judged by heuristics, and a GET
@@ -164,9 +167,12 @@ function scan(text: string, shell: Shell, problems: string[], depth: number): Pa
 		}
 		if (shell === "bash" && c === "$" && text[i + 1] === "(") {
 			if (text[i + 2] === "(") {
-				// Arithmetic expansion runs nothing.
+				// Arithmetic expansion runs no command of its own, but bash expands the command
+				// substitutions it contains (`echo $(( $(rm -rf x) + 1 ))` runs rm): scan what is
+				// inside, which checks each of them and judges nothing else.
 				const close = matchingParen(text, i + 1, escapeChar);
 				const end = close === -1 ? text.length : text[close + 1] === ")" ? close + 2 : close + 1;
+				scan(text.slice(i + 3, close === -1 ? text.length : close), shell, problems, depth);
 				add(text.slice(i, end), true);
 				i = end;
 				continue;
@@ -595,6 +601,11 @@ function sedProblems(args: string[]): string[] {
 	const scripts: string[] = [];
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i];
+		// The script comes from a file, and nothing of it can be read here: awk -f is refused for
+		// the same reason. Matched before the other options, `-f` in a cluster with them included.
+		if (arg === "-f" || arg.startsWith("--file") || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg)) {
+			return [`sed ${arg}: the script comes from a file, which cannot be checked`];
+		}
 		if (arg === "-e" || arg === "--expression") scripts.push(args[++i] ?? "");
 		else if (arg.startsWith("-")) continue;
 		else if (scripts.length === 0) scripts.push(arg);
