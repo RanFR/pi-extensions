@@ -63,7 +63,7 @@ function unwrapped(text: string): string {
 	while (changed) {
 		changed = false;
 		for (const wrapper of WRAPPERS) {
-			if (title.length >= 2 && title.startsWith(wrapper[0]) && title.endsWith(wrapper[wrapper.length - 1])) {
+			if (title.length >= 2 && title.startsWith(wrapper[0]!) && title.endsWith(wrapper[wrapper.length - 1]!)) {
 				title = title.slice(1, -1).trim();
 				changed = true;
 			}
@@ -176,7 +176,7 @@ export interface NamingRequest {
 /** The request for the name of a session that was given `prompts`, oldest first. */
 export function buildNamingRequest(prompts: readonly string[]): NamingRequest {
 	if (prompts.length === 1) {
-		const prompt = excerpt(prompts[0].trim(), MAX_PROMPT_CHARS, PROMPT_TAIL_CHARS);
+		const prompt = excerpt(prompts[0]!.trim(), MAX_PROMPT_CHARS, PROMPT_TAIL_CHARS);
 		return {
 			systemPrompt: SYSTEM_PROMPT,
 			userText: `Name the session that starts with this prompt.\n\n<prompt>\n${prompt}\n</prompt>`,

@@ -6,6 +6,9 @@
 		"moduleResolution": "bundler",
 		"types": ["node"],
 		"strict": true,
+		// Every index access is `T | undefined`: an element that may be missing is checked for, or
+		// asserted with `!` where the caller knows it is there.
+		"noUncheckedIndexedAccess": true,
 		// Dead locals and parameters fail `npm run typecheck`; unused exports are knip's job.
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,

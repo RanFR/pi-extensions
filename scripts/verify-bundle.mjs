@@ -84,7 +84,7 @@ const positional = [];
 /** @type {{ keep: boolean, pi?: string }} */
 const options = { keep: false, pi: undefined };
 for (let i = 0; i < args.length; i++) {
-	const arg = args[i];
+	const arg = /** @type {string} */ (args[i]);
 	if (arg === "--keep") options.keep = true;
 	else if (arg === "--pi") options.pi = args[++i];
 	else if (arg === "-h" || arg === "--help") {

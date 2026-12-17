@@ -99,8 +99,8 @@ describe("schedule_prompt — notify behavior", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].notify).toBe(true);
-			expect(result.details?.jobs?.[0].model).toBeUndefined();
+			expect(result.details?.jobs?.[0]?.notify).toBe(true);
+			expect(result.details?.jobs?.[0]?.model).toBeUndefined();
 		});
 
 		it("accepts notify=true with model", async () => {
@@ -120,8 +120,8 @@ describe("schedule_prompt — notify behavior", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].model).toBe("haiku");
-			expect(result.details?.jobs?.[0].notify).toBe(true);
+			expect(result.details?.jobs?.[0]?.model).toBe("haiku");
+			expect(result.details?.jobs?.[0]?.notify).toBe(true);
 		});
 
 		it("accepts notify=false without model", async () => {
@@ -158,7 +158,7 @@ describe("schedule_prompt — notify behavior", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].notify).toBeUndefined();
+			expect(result.details?.jobs?.[0]?.notify).toBeUndefined();
 		});
 	});
 
@@ -250,7 +250,7 @@ describe("schedule_prompt — session binding", () => {
 			makeCtx("session-A"),
 		);
 		expect(result.details?.error).toBeUndefined();
-		const id = result.details?.jobs?.[0].id as string;
+		const id = result.details?.jobs?.[0]?.id as string;
 		expect(storage.getJob(id).session).toBe("session-A");
 	});
 
@@ -264,7 +264,7 @@ describe("schedule_prompt — session binding", () => {
 			makeCtx("session-A"),
 		);
 		expect(result.details?.error).toBeUndefined();
-		const id = result.details?.jobs?.[0].id as string;
+		const id = result.details?.jobs?.[0]?.id as string;
 		// Persisted job has no session — every pi will load it.
 		expect(storage.getJob(id).session).toBeUndefined();
 	});
@@ -314,7 +314,7 @@ describe("schedule_prompt — extensions/skills", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].extensions).toBe(true);
+			expect(result.details?.jobs?.[0]?.extensions).toBe(true);
 		});
 
 		it("accepts skills=true and stores it on the job", async () => {
@@ -334,7 +334,7 @@ describe("schedule_prompt — extensions/skills", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].skills).toBe(true);
+			expect(result.details?.jobs?.[0]?.skills).toBe(true);
 		});
 
 		it("defaults extensions to undefined when not provided", async () => {
@@ -353,7 +353,7 @@ describe("schedule_prompt — extensions/skills", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].extensions).toBeUndefined();
+			expect(result.details?.jobs?.[0]?.extensions).toBeUndefined();
 		});
 
 		it("defaults skills to undefined when not provided", async () => {
@@ -372,7 +372,7 @@ describe("schedule_prompt — extensions/skills", () => {
 				makeCtx(),
 			);
 			expect(result.details?.error).toBeUndefined();
-			expect(result.details?.jobs?.[0].skills).toBeUndefined();
+			expect(result.details?.jobs?.[0]?.skills).toBeUndefined();
 		});
 	});
 

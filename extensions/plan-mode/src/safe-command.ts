@@ -114,7 +114,7 @@ function scan(text: string, shell: Shell, problems: string[], depth: number): Pa
 
 	let i = 0;
 	while (i < text.length) {
-		const c = text[i];
+		const c = text[i]!;
 		if (c === " " || c === "\t" || c === "\r") {
 			flush();
 			i++;
@@ -135,7 +135,7 @@ function scan(text: string, shell: Shell, problems: string[], depth: number): Pa
 			if (shell === "bash" && text[i + 1] === "\n")
 				i += 2; // line continuation
 			else if (i + 1 < text.length) {
-				add(text[i + 1], true);
+				add(text[i + 1]!, true);
 				i += 2;
 			} else i++;
 			continue;
@@ -540,7 +540,7 @@ function commandName(word: string): string | undefined {
 
 /** Why the redirection at `parts[at]` is not read-only. Returns the index just past it. */
 function checkRedirection(parts: Part[], at: number, shell: Shell, problems: string[]): number {
-	const operator = parts[at];
+	const operator = parts[at]!;
 	if (operator.kind !== "op") return at + 1;
 	const target = parts[at + 1];
 	const targetIsWord = target?.kind === "word";
@@ -600,7 +600,7 @@ function sedProblems(args: string[]): string[] {
 	if (!args.includes("-n") && !args.includes("--quiet") && !args.includes("--silent")) problems.push("sed without -n prints, and may do more");
 	const scripts: string[] = [];
 	for (let i = 0; i < args.length; i++) {
-		const arg = args[i];
+		const arg = args[i]!;
 		// The script comes from a file, and nothing of it can be read here: awk -f is refused for
 		// the same reason. Matched before the other options, `-f` in a cluster with them included.
 		if (arg === "-f" || arg.startsWith("--file") || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg)) {
@@ -663,7 +663,7 @@ function sedProblems(args: string[]): string[] {
 function awkProblems(args: string[]): string[] {
 	const programs: string[] = [];
 	for (let i = 0; i < args.length; i++) {
-		const arg = args[i];
+		const arg = args[i]!;
 		// -v assigns a variable and -F sets the field separator, each with its value attached or next.
 		if (arg === "-v" || arg === "-F") i++;
 		else if (/^-[vF]/.test(arg)) continue;
@@ -751,7 +751,7 @@ function segmentProblems(parts: Part[], shell: Shell, problems: string[], depth:
 	let i = 0;
 	// Redirections, and in bash variable assignments, may lead; neither runs anything.
 	while (i < parts.length) {
-		const part = parts[i];
+		const part = parts[i]!;
 		if (part.kind === "word" && shell === "bash" && !part.quoted && /^[A-Za-z_][A-Za-z0-9_]*=/.test(part.text)) {
 			const name = part.text.slice(0, part.text.indexOf("="));
 			if (UNSAFE_ASSIGNMENTS.has(name)) problems.push(`assignment to ${name} could change what a command runs`);
@@ -771,13 +771,13 @@ function segmentProblems(parts: Part[], shell: Shell, problems: string[], depth:
 		return;
 	}
 	// A PowerShell assignment: `$x = <expression or command>`; the right side is what runs.
-	if (shell === "powershell" && head.text.startsWith("$") && parts[i + 1]?.kind === "word" && parts[i + 1].text === "=") {
+	if (shell === "powershell" && head.text.startsWith("$") && parts[i + 1]?.kind === "word" && parts[i + 1]!.text === "=") {
 		segmentProblems(parts.slice(i + 2), shell, problems, depth);
 		return;
 	}
 	const args: string[] = [];
 	for (let k = i + 1; k < parts.length; k++) {
-		const part = parts[k];
+		const part = parts[k]!;
 		if (part.kind === "op" && isRedirection(part.text)) k = checkRedirection(parts, k, shell, problems) - 1;
 		else if (part.kind === "op") problems.push(`"${part.text}" inside a command`);
 		else args.push(part.text);
@@ -790,14 +790,14 @@ function segmentProblems(parts: Part[], shell: Shell, problems: string[], depth:
 	if (shell === "bash" && WRAPPERS.has(name)) {
 		// The wrapper's own options and assignments lead; then comes the command it runs.
 		let k = i + 1;
-		while (parts[k]?.kind === "word" && (parts[k].text.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(parts[k].text))) {
-			const assignment = parts[k].text;
+		while (parts[k]?.kind === "word" && (parts[k]!.text.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(parts[k]!.text))) {
+			const assignment = parts[k]!.text;
 			if (!assignment.startsWith("-") && UNSAFE_ASSIGNMENTS.has(assignment.slice(0, assignment.indexOf("=")))) {
 				problems.push(`assignment to ${assignment.slice(0, assignment.indexOf("="))} could change what a command runs`);
 			}
 			k++;
 		}
-		if (name === "timeout" && parts[k]?.kind === "word" && /^[0-9]+(\.[0-9]+)?[smhd]?$/.test(parts[k].text)) k++;
+		if (name === "timeout" && parts[k]?.kind === "word" && /^[0-9]+(\.[0-9]+)?[smhd]?$/.test(parts[k]!.text)) k++;
 		if (k < parts.length) {
 			if (depth >= MAX_DEPTH) problems.push("commands nested too deeply");
 			else segmentProblems(parts.slice(k), shell, problems, depth + 1);

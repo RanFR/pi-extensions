@@ -34,7 +34,7 @@ export function extractTodoItems(message: string): TodoItem[] {
 	// block — the text block comes last in content order.
 	const headers = [...message.matchAll(/\*{0,2}Plan:\*{0,2}\s*\n/gi)];
 	if (headers.length === 0) return items;
-	const lastHeader = headers[headers.length - 1];
+	const lastHeader = headers[headers.length - 1]!;
 	const planSection = message.slice((lastHeader.index ?? 0) + lastHeader[0].length);
 
 	for (const line of planSection.split("\n")) {
@@ -42,7 +42,7 @@ export function extractTodoItems(message: string): TodoItem[] {
 		if (items.length > 0 && SECTION_BREAK.test(trimmed)) break;
 		const match = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);
 		if (!match) continue;
-		const text = match[2]
+		const text = match[2]!
 			.trim()
 			.replace(/\*{1,2}$/, "")
 			.trim();

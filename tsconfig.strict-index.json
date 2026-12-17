@@ -1,9 +1,0 @@
-{
-	"extends": "./tsconfig.json",
-	"compilerOptions": {
-		// Every index access is `T | undefined`. Extensions opted in here were written under
-		// this setting; add new extensions to `include` once they pass it.
-		"noUncheckedIndexedAccess": true
-	},
-	"include": ["extensions/batch-runner/**/*.ts", "packages/command-kit/**/*.ts"]
-}

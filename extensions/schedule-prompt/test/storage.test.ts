@@ -198,7 +198,7 @@ describe("CronStorage — cache + mtime revalidation", () => {
 		const store = storage.load();
 		expect(store.jobs).toEqual([]);
 		expect(notify).toHaveBeenCalledOnce();
-		expect(notify.mock.calls[0][0]).toContain("Failed to load");
+		expect(notify.mock.calls[0]![0]).toContain("Failed to load");
 	});
 
 	it("returns an empty store when the file does not exist", () => {
@@ -260,6 +260,6 @@ describe("CronStorage — cache + mtime revalidation", () => {
 
 		expect(storage.load()).toEqual({ jobs: [], version: 1 });
 		expect(notify).toHaveBeenCalledOnce();
-		expect(notify.mock.calls[0][0]).toContain("Failed to load");
+		expect(notify.mock.calls[0]![0]).toContain("Failed to load");
 	});
 });

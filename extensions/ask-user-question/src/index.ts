@@ -400,10 +400,10 @@ function unavailableResult(question: string, mode: AskUserQuestionMode, message:
 function buildResult(question: string, context: string | undefined, mode: AskUserQuestionMode, answers: AskAnswer[]) {
 	let text: string;
 	if (mode === "text") {
-		const answer = answers[0];
+		const answer = answers[0]!;
 		text = answer.label.trim().length > 0 ? `User answered: ${answer.label}` : "User submitted an empty response";
 	} else if (mode === "single-select") {
-		text = `User selected: ${formatAnswerForModel(answers[0])}`;
+		text = `User selected: ${formatAnswerForModel(answers[0]!)}`;
 	} else {
 		text = `User selected:\n${answers.map((answer) => `- ${formatAnswerForModel(answer)}`).join("\n")}`;
 	}
@@ -556,7 +556,7 @@ function askList<R>(
 				dialog.refresh();
 				return;
 			}
-			const current = items[optionIndex];
+			const current = items[optionIndex]!;
 			if (mode.space && matchesKey(data, Key.space)) {
 				mode.space(current, dialog);
 				return;
@@ -615,7 +615,7 @@ function askSingleChoice(
 		submitOther: (text, dialog) => dialog.finish({ type: "other", label: text, value: text }),
 		rows(focused, theme, paint) {
 			for (let i = 0; i < items.length; i++) {
-				const option = items[i];
+				const option = items[i]!;
 				const label = option.isOther ? option.label : `${option.index}. ${option.label}`;
 				paint.line(`${focusPrefix(theme, i === focused)}${theme.fg(i === focused ? "accent" : "text", label)}`);
 				if (option.description) paint.wrapped(theme.fg("muted", option.description), "     ");
@@ -680,7 +680,7 @@ function askMultiChoice(
 		submitOther: (text) => void selected.set("other", { type: "other", label: text, value: text }),
 		rows(focused, theme, paint) {
 			for (let i = 0; i < items.length; i++) {
-				const item = items[i];
+				const item = items[i]!;
 				const isFocused = i === focused;
 				const prefix = focusPrefix(theme, isFocused);
 				if (item.isSubmit) {

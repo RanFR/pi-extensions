@@ -556,7 +556,7 @@ export function checkImports(folder, target) {
 				if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:") || isBuiltin(specifier)) continue;
 				if (HOST_PROVIDED.test(specifier)) continue;
 				const packageName = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
-				if (!existsSync(join(target, "node_modules", packageName, "package.json")) && !missing.includes(specifier)) {
+				if (!existsSync(join(target, "node_modules", /** @type {string} */ (packageName), "package.json")) && !missing.includes(specifier)) {
 					missing.push(specifier);
 				}
 			}
@@ -574,7 +574,10 @@ function bareImports(path) {
 		.join("\n");
 	/** @type {string[]} */
 	const specifiers = [];
-	for (const match of code.matchAll(IMPORT_PATTERN)) specifiers.push(match[1] ?? match[2] ?? match[3]);
+	for (const match of code.matchAll(IMPORT_PATTERN)) {
+		const specifier = match[1] ?? match[2] ?? match[3];
+		if (specifier) specifiers.push(specifier);
+	}
 	return specifiers;
 }
 

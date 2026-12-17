@@ -137,9 +137,9 @@ describe("pi host integration", () => {
 
 	/** `/session-name <args>` run the way the TUI runs a command. */
 	const command = (target: { session: AgentSession }, args: string) => {
-		const definition = target.session.extensionRunner.getCommand("session-name");
+		const definition = target.session.extensionRunner.getCommand("session-name")!;
 		expect(definition, "the command is registered").toBeDefined();
-		return definition!.handler(args, target.session.extensionRunner.createCommandContext());
+		return definition.handler(args, target.session.extensionRunner.createCommandContext());
 	};
 
 	beforeAll(async () => {
@@ -256,7 +256,7 @@ describe("pi host integration", () => {
 		expect(sessionManager.getSessionName()).toBe("Fix settings page crash on Firefox");
 		expect(uiCalls).toContainEqual({ message: "Session named: Fix settings page crash on Firefox", type: "info" });
 
-		const request = namingRequests()[before];
+		const request = namingRequests()[before]!;
 		expect(request, "one request for the name").toBeDefined();
 		expect(namingRequests()).toHaveLength(before + 1);
 		expect(lastText(request)).toContain("I keep getting an error when I open the settings page");
@@ -265,10 +265,10 @@ describe("pi host integration", () => {
 		const usage = sessionManager.getEntries().find((entry) => entry.type === "usage" && entry.kind === "session-name");
 		expect(usage).toMatchObject({ provider: PROVIDER, model: "fake-1" });
 
-		const file = sessionManager.getSessionFile();
+		const file = sessionManager.getSessionFile()!;
 		expect(file && existsSync(file), "the session file is written").toBe(true);
 		expect(
-			readFileSync(file!, "utf8")
+			readFileSync(file, "utf8")
 				.split("\n")
 				.filter((line) => line.includes('"type":"session_info"')),
 		).toHaveLength(1);

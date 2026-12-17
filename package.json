@@ -17,7 +17,7 @@
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "biome lint .",
-		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.strict-index.json",
+		"typecheck": "tsc --noEmit",
 		"knip": "knip",
 		"test": "vitest run",
 		"link": "node scripts/link.mjs",

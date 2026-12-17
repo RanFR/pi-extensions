@@ -198,14 +198,14 @@ export class JobsView implements Component {
 		}
 
 		for (let i = 0; i < this.mine.length; i++) {
-			lines.push(this.formatRow(this.mine[i], i, false));
+			lines.push(this.formatRow(this.mine[i]!, i, false));
 		}
 
 		if (this.foreign.length > 0) {
 			lines.push("");
 			lines.push(this.theme.fg("dim", "  Other sessions (read-only):"));
 			for (let i = 0; i < this.foreign.length; i++) {
-				lines.push(this.formatRow(this.foreign[i], this.mine.length + i, true));
+				lines.push(this.formatRow(this.foreign[i]!, this.mine.length + i, true));
 			}
 		}
 

@@ -205,7 +205,7 @@ export function resolveModel(registry: Pick<ModelRegistry, "find" | "getAvailabl
 /** Text of the most recent assistant message that has any; "" when none does. */
 export function getLastAssistantText(session: AgentSession): string {
 	for (let i = session.messages.length - 1; i >= 0; i--) {
-		const message = session.messages[i];
+		const message = session.messages[i]!;
 		if (message.role !== "assistant") continue;
 		const text = message.content
 			.filter((part) => part.type === "text")
@@ -227,7 +227,7 @@ export function getLastAssistantText(session: AgentSession): string {
 function lastTurnFailure(session: AgentSession): string | undefined {
 	const branch = session.sessionManager.getBranch();
 	for (let i = branch.length - 1; i >= 0; i--) {
-		const entry = branch[i];
+		const entry = branch[i]!;
 		if (entry.type !== "message" || entry.message.role !== "assistant") continue;
 		const message = entry.message;
 		if (message.stopReason === "error") return message.errorMessage?.trim() || "the model run ended with an error";

@@ -120,7 +120,7 @@ async function clear(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<vo
 	const marker: ClearMarker = { fromLeafId: ctx.sessionManager.getLeafId(), messages: countConversationMessages(branch) };
 	const draft = ctx.mode === "tui" ? ctx.ui.getEditorText() : undefined;
 
-	const result = await navigateToRoot(ctx, branch[0].id);
+	const result = await navigateToRoot(ctx, branch[0]!.id);
 	if (result.cancelled) {
 		ctx.ui.notify(result.error ? `Could not clear the session: ${result.error}` : "Clear cancelled", "warning");
 		return;

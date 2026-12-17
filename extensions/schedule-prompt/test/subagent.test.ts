@@ -54,8 +54,8 @@ function makeRegistry(available = MODELS) {
  *  `runSubagentOnce` touches, which is all pi is asked to hand back here. */
 const sessionResult = (session: unknown) => ({ session }) as unknown as CreateAgentSessionResult;
 /** Options of the loader / session constructors, as passed on their first call. */
-const firstLoaderOptions = () => mockDefaultResourceLoader.mock.calls[0][0]!;
-const firstSessionOptions = () => mockCreateAgentSession.mock.calls[0][0]!;
+const firstLoaderOptions = () => mockDefaultResourceLoader.mock.calls[0]![0]!;
+const firstSessionOptions = () => mockCreateAgentSession.mock.calls[0]![0]!;
 
 describe("resolveModel", () => {
 	it("matches exact provider/id", () => {
@@ -105,7 +105,7 @@ describe("resolveModel", () => {
 	it("only resolves against models with configured auth (getAvailable)", () => {
 		// Auth only configured for opus — even though sonnet is in MODELS, it isn't
 		// returned by getAvailable() so fuzzy can't reach it.
-		const registry = makeRegistry([MODELS[0]]);
+		const registry = makeRegistry([MODELS[0]!]);
 		expect(resolveModel(registry, "sonnet")).toBeUndefined();
 	});
 });
@@ -249,7 +249,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id);
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id);
 
 		expect(result.ok).toBe(true);
 
@@ -270,7 +270,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			extensions: true,
 		});
 
@@ -293,7 +293,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			skills: true,
 		});
 
@@ -316,7 +316,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			extensions: true,
 			skills: true,
 		});
@@ -340,7 +340,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			extensions: ["telegram"],
 		});
 
@@ -367,7 +367,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			skills: ["git"],
 		});
 
@@ -390,7 +390,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			skills: [],
 		});
 
@@ -407,7 +407,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0].id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
 			extensions: [],
 		});
 
@@ -471,16 +471,16 @@ describe("runSubagentOnce — session hygiene", () => {
 
 	it("mirrors the parent session's project-trust decision into the subagent settings", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
-		await runSubagentOnce(hygieneCtx(false), "p", MODELS[0].id);
+		await runSubagentOnce(hygieneCtx(false), "p", MODELS[0]!.id);
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
-		await runSubagentOnce(hygieneCtx(true), "p", MODELS[0].id);
+		await runSubagentOnce(hygieneCtx(true), "p", MODELS[0]!.id);
 
 		expect(mockSettingsManagerCreate.mock.calls[0]).toEqual(["/tmp", "/tmp/agent-dir", { projectTrusted: false }]);
 		expect(mockSettingsManagerCreate.mock.calls[1]).toEqual(["/tmp", "/tmp/agent-dir", { projectTrusted: true }]);
 		// One settings manager drives both the resource loader and the session, so the
 		// trust state cannot diverge between what is loaded and what the session reads.
-		expect(mockDefaultResourceLoader.mock.calls[1][0]!.settingsManager).toBe(SETTINGS_STUB);
-		expect(mockCreateAgentSession.mock.calls[1][0]!.settingsManager).toBe(SETTINGS_STUB);
+		expect(mockDefaultResourceLoader.mock.calls[1]![0]!.settingsManager).toBe(SETTINGS_STUB);
+		expect(mockCreateAgentSession.mock.calls[1]![0]!.settingsManager).toBe(SETTINGS_STUB);
 	});
 
 	it("treats a context that cannot answer the trust question as untrusted", async () => {
@@ -490,7 +490,7 @@ describe("runSubagentOnce — session hygiene", () => {
 		});
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(ctx, "p", MODELS[0].id);
+		await runSubagentOnce(ctx, "p", MODELS[0]!.id);
 
 		expect(mockSettingsManagerCreate).toHaveBeenCalledWith("/tmp", "/tmp/agent-dir", {
 			projectTrusted: false,
@@ -500,7 +500,7 @@ describe("runSubagentOnce — session hygiene", () => {
 	it("flags the subagent's session_start so this extension recognizes its own guest sessions", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id);
+		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id);
 
 		const event = firstSessionOptions().sessionStartEvent!;
 		expect(event).toMatchObject({ type: "session_start", reason: "startup" });
@@ -513,7 +513,7 @@ describe("runSubagentOnce — session hygiene", () => {
 		const session = hygieneSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(session));
 
-		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id);
+		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id);
 
 		expect(result.ok).toBe(true);
 		expect(session.extensionRunner.emit).toHaveBeenCalledWith({
@@ -522,7 +522,7 @@ describe("runSubagentOnce — session hygiene", () => {
 		});
 		expect(session.dispose).toHaveBeenCalledOnce();
 		// Teardown happens after the run, never before.
-		expect(session.prompt.mock.invocationCallOrder[0]).toBeLessThan(session.dispose.mock.invocationCallOrder[0]);
+		expect(session.prompt.mock.invocationCallOrder[0]).toBeLessThan(session.dispose.mock.invocationCallOrder[0]!);
 	});
 
 	it("still releases the session when the prompt fails", async () => {
@@ -530,7 +530,7 @@ describe("runSubagentOnce — session hygiene", () => {
 		session.prompt.mockRejectedValue(new Error("provider down"));
 		mockCreateAgentSession.mockResolvedValue(sessionResult(session));
 
-		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id);
+		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id);
 
 		expect(result).toEqual({ ok: false, error: "provider down" });
 		expect(session.extensionRunner.emit).toHaveBeenCalledWith({
@@ -560,7 +560,7 @@ describe("runSubagentOnce — session hygiene", () => {
 			});
 			mockCreateAgentSession.mockResolvedValue(sessionResult(session));
 
-			expect(await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id)).toEqual({ ok: false, error });
+			expect(await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id)).toEqual({ ok: false, error });
 			// A failed run is released like any other.
 			expect(session.dispose).toHaveBeenCalledOnce();
 		}
@@ -571,14 +571,14 @@ describe("runSubagentOnce — session hygiene", () => {
 		(session.messages as unknown[]).push({ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" });
 		mockCreateAgentSession.mockResolvedValue(sessionResult(session));
 
-		expect(await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id)).toEqual({ ok: true, text: "done" });
+		expect(await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id)).toEqual({ ok: true, text: "done" });
 	});
 
 	it("skips the run entirely when aborted before the session exists", async () => {
 		const controller = new AbortController();
 		controller.abort();
 
-		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id, controller.signal);
+		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, controller.signal);
 
 		expect(result.ok).toBe(false);
 		expect(mockCreateAgentSession).not.toHaveBeenCalled();
@@ -620,7 +620,7 @@ describe("runSubagentOnce — extension list hygiene", () => {
 	it("extensions:true — never loads this extension into its own subagent, keeps the rest", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id, undefined, { extensions: true });
+		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, undefined, { extensions: true });
 
 		const { extensionsOverride } = firstLoaderOptions();
 		expect(typeof extensionsOverride).toBe("function");
@@ -640,7 +640,7 @@ describe("runSubagentOnce — extension list hygiene", () => {
 	it("extensions:[names] — keeps only the named ones, minus this extension", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id, undefined, {
+		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, undefined, {
 			extensions: ["schedule-prompt"],
 		});
 
@@ -658,8 +658,8 @@ describe("runSubagentOnce — extension list hygiene", () => {
 	it("extensions disabled — no override is installed at all", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(hygieneCtx(), "p", MODELS[0].id);
+		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id);
 
-		expect(mockDefaultResourceLoader.mock.calls[0][0].extensionsOverride).toBeUndefined();
+		expect(mockDefaultResourceLoader.mock.calls[0]![0].extensionsOverride).toBeUndefined();
 	});
 });

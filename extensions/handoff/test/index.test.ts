@@ -24,7 +24,7 @@ describe("getHandoffMessages", () => {
 	it("returns every message of the branch when there is no compaction", () => {
 		const messages = getHandoffMessages(session([userEntry("m1", null, "hello"), userEntry("m2", "m1", "world")]));
 		expect(messages).toHaveLength(2);
-		expect(messages[0].role).toBe("user");
+		expect(messages[0]!.role).toBe("user");
 	});
 
 	it("starts from the latest compaction summary and the entries it kept", () => {

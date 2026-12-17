@@ -91,7 +91,7 @@ describe("prompt-loop in a real pi host", () => {
 			select: async () => undefined,
 			confirm: async () => false,
 			input: async () => undefined,
-			notify: (message: string) => notices.push(String(message).split("\n")[0]),
+			notify: (message: string) => notices.push(String(message).split("\n")[0]!),
 			setStatus: noop,
 			setWidget: noop,
 			theme,

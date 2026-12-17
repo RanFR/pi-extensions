@@ -231,7 +231,7 @@ export class CronScheduler {
 		if (this.inFlight.size === 0) return false;
 		const branch = sessionManager.getBranch();
 		for (let i = branch.length - 1; i >= 0; i--) {
-			const entry = branch[i];
+			const entry = branch[i]!;
 			if (entry.type !== "message" || entry.message.role !== "user") continue;
 			return this.inFlight.has(userMessageText(entry.message.content));
 		}
@@ -846,7 +846,7 @@ export function humanizeCron(expression: string): string {
 	if (everyHours) return `every ${everyHours[1]}h`;
 
 	const dailyAt = normalized.match(/^0 0 (\d+) \* \* \*$/);
-	if (dailyAt) return `daily at ${parseInt(dailyAt[1], 10)}:00`;
+	if (dailyAt) return `daily at ${parseInt(dailyAt[1]!, 10)}:00`;
 
 	return normalized;
 }

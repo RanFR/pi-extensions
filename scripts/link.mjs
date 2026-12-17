@@ -44,7 +44,7 @@ const args = process.argv.slice(2);
 const options = { agentDir: defaultAgentDir(), dryRun: false, unlink: false };
 for (let i = 0; i < args.length; i++) {
 	const arg = args[i];
-	if (arg === "--agent-dir") options.agentDir = args[++i];
+	if (arg === "--agent-dir") options.agentDir = /** @type {string} */ (args[++i]);
 	else if (arg === "--dry-run") options.dryRun = true;
 	else if (arg === "--unlink") options.unlink = true;
 	else if (arg === "-h" || arg === "--help") {

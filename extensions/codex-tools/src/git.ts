@@ -203,7 +203,7 @@ export async function getWorkingTreeDiff(exec: ExecFn, cwd: string): Promise<({ 
 		Array.from({ length: workerCount }, async () => {
 			while (nextIndex < untrackedFiles.length) {
 				const idx = nextIndex++;
-				const file = untrackedFiles[idx];
+				const file = untrackedFiles[idx]!;
 				// git diff --no-index exits 1 when differences exist; that is success here.
 				const result = await exec("git", [...BASE_ARGS, "diff", ...DIFF_FLAGS, "--no-index", "--", "/dev/null", file], {
 					cwd,

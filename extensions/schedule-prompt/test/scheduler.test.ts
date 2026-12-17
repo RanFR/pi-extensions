@@ -971,7 +971,7 @@ describe("CronScheduler — extensions/skills", () => {
 		(scheduler as any).executeJobInSubagent(job);
 		await vi.waitFor(() => expect(pi.sendMessage).toHaveBeenCalledTimes(2));
 
-		const options = mockRunSubagentOnce.mock.calls[0][4];
+		const options = mockRunSubagentOnce.mock.calls[0]![4];
 		expect(options).toEqual({ extensions: true, skills: undefined });
 	});
 
@@ -984,7 +984,7 @@ describe("CronScheduler — extensions/skills", () => {
 		(scheduler as any).executeJobInSubagent(job);
 		await vi.waitFor(() => expect(pi.sendMessage).toHaveBeenCalledTimes(2));
 
-		const options = mockRunSubagentOnce.mock.calls[0][4];
+		const options = mockRunSubagentOnce.mock.calls[0]![4];
 		expect(options).toEqual({ extensions: undefined, skills: undefined });
 	});
 
@@ -997,7 +997,7 @@ describe("CronScheduler — extensions/skills", () => {
 		(scheduler as any).executeJobInSubagent(job);
 		await vi.waitFor(() => expect(pi.sendMessage).toHaveBeenCalledTimes(2));
 
-		const options = mockRunSubagentOnce.mock.calls[0][4];
+		const options = mockRunSubagentOnce.mock.calls[0]![4];
 		expect(options).toEqual({ extensions: false, skills: undefined });
 	});
 });
@@ -1128,7 +1128,7 @@ describe("CronScheduler — fresh snapshot execution", () => {
 		await (scheduler as any).executeJob(staleClosure);
 
 		expect(mockRunSubagentOnce).toHaveBeenCalledOnce();
-		expect(mockRunSubagentOnce.mock.calls[0][2]).toBe("haiku");
+		expect(mockRunSubagentOnce.mock.calls[0]![2]).toBe("haiku");
 	});
 });
 
@@ -1251,9 +1251,9 @@ describe("CronScheduler — computeNextRun", () => {
 		const scheduler = new CronScheduler(makeStorage([job]), pi, makeCtx());
 		try {
 			scheduler.start();
-			const next = scheduler.computeNextRun(job);
+			const next = scheduler.computeNextRun(job)!;
 			expect(next).toBeInstanceOf(Date);
-			expect(next!.getTime()).toBeGreaterThan(Date.now());
+			expect(next.getTime()).toBeGreaterThan(Date.now());
 		} finally {
 			scheduler.stop();
 		}

@@ -249,16 +249,16 @@ describe("automatic naming", () => {
 		expect(host.names).toEqual([]);
 		expect(host.requests).toHaveLength(1);
 		const [request] = host.requests;
-		expect(request.model).toBe("main-1");
-		expect(request.context.systemPrompt).toContain("from the first prompt");
-		expect(JSON.stringify(request.context.messages)).toContain(LONG_PROMPT);
+		expect(request!.model).toBe("main-1");
+		expect(request!.context.systemPrompt).toContain("from the first prompt");
+		expect(JSON.stringify(request!.context.messages)).toContain(LONG_PROMPT);
 		// Apart from the conversation: no thinking where the model can do without, a fresh
 		// session id, no cache retention, a bounded answer.
-		expect(request.options).toMatchObject({ cacheRetention: "none", maxTokens: 1024, sessionId: expect.any(String) });
-		expect(request.options.reasoning).toBeUndefined();
-		expect(host.signal(request)).toBeInstanceOf(AbortSignal);
+		expect(request!.options).toMatchObject({ cacheRetention: "none", maxTokens: 1024, sessionId: expect.any(String) });
+		expect(request!.options.reasoning).toBeUndefined();
+		expect(host.signal(request!)).toBeInstanceOf(AbortSignal);
 
-		request.settle(answer("Fix settings page crash"));
+		request!.settle(answer("Fix settings page crash"));
 		await host.settled();
 		expect(host.names).toEqual(["Fix settings page crash"]);
 		expect(host.notify).toHaveBeenCalledWith("Session named: Fix settings page crash", "info");
@@ -270,12 +270,12 @@ describe("automatic naming", () => {
 		const plain = setup();
 		await plain.prompt(LONG_PROMPT);
 		await plain.settled();
-		expect(plain.requests[0].options.reasoning).toBeUndefined();
+		expect(plain.requests[0]!.options.reasoning).toBeUndefined();
 
 		const alwaysThinking = setup({ model: { ...MODEL, id: "reasoner", reasoning: true, thinkingLevelMap: { off: null, low: "low" } } });
 		await alwaysThinking.prompt(LONG_PROMPT);
 		await alwaysThinking.settled();
-		expect(alwaysThinking.requests[0].options.reasoning).toBe("minimal");
+		expect(alwaysThinking.requests[0]!.options.reasoning).toBe("minimal");
 	});
 
 	it("lets the answer go out first: the request for the name follows only after a head start", async () => {
@@ -296,7 +296,7 @@ describe("automatic naming", () => {
 		const shutdown = host.shutdown();
 		await host.settled();
 		expect(host.requests).toHaveLength(1);
-		host.requests[0].settle(answer("A late title"));
+		host.requests[0]!.settle(answer("A late title"));
 		await shutdown;
 		expect(host.names).toEqual(["A late title"]);
 	});
@@ -355,7 +355,7 @@ describe("automatic naming", () => {
 		await host.settled();
 		// The user ran /name meanwhile.
 		host.names.push("Chosen by hand");
-		host.requests[0].settle(answer("A title"));
+		host.requests[0]!.settle(answer("A title"));
 		await host.settled();
 		expect(host.names).toEqual(["Chosen by hand"]);
 		// The call was made all the same, so what it spent is on record.
@@ -368,7 +368,7 @@ describe("automatic naming", () => {
 		await host.prompt(LONG_PROMPT);
 		await host.settled();
 		// pi-ai answers a refusal with stopReason "error" instead of rejecting.
-		host.requests[0].settle(answer("", { stopReason: "error", errorMessage: "prompt is too long: 291234 tokens" }));
+		host.requests[0]!.settle(answer("", { stopReason: "error", errorMessage: "prompt is too long: 291234 tokens" }));
 		await host.settled();
 		expect(host.names).toEqual([]);
 		expect(host.notify).toHaveBeenCalledWith("Could not name the session: prompt is too long: 291234 tokens", "warning");
@@ -378,21 +378,21 @@ describe("automatic naming", () => {
 		const thrown = setup();
 		await thrown.prompt(LONG_PROMPT);
 		await thrown.settled();
-		thrown.requests[0].fail(new Error("socket hang up"));
+		thrown.requests[0]!.fail(new Error("socket hang up"));
 		await thrown.settled();
 		expect(thrown.notify).toHaveBeenCalledWith("Could not name the session: socket hang up", "warning");
 
 		const cutShort = setup();
 		await cutShort.prompt(LONG_PROMPT);
 		await cutShort.settled();
-		cutShort.requests[0].settle(answer("Fix the set", { stopReason: "length" }));
+		cutShort.requests[0]!.settle(answer("Fix the set", { stopReason: "length" }));
 		await cutShort.settled();
 		expect(cutShort.notify).toHaveBeenCalledWith("Could not name the session: the model stopped: length", "warning");
 
 		const nameless = setup();
 		await nameless.prompt(LONG_PROMPT);
 		await nameless.settled();
-		nameless.requests[0].settle(answer("..."));
+		nameless.requests[0]!.settle(answer("..."));
 		await nameless.settled();
 		expect(nameless.notify).toHaveBeenCalledWith("Could not name the session: the model returned no name", "warning");
 		expect(nameless.names).toEqual([]);
@@ -406,7 +406,7 @@ describe("automatic naming", () => {
 		// /session-name while the automatic request is still on its way.
 		await host.run("");
 		await host.settled();
-		expect(host.signal(host.requests[0]).aborted).toBe(true);
+		expect(host.signal(host.requests[0]!).aborted).toBe(true);
 		expect(host.names).toEqual([]);
 		expect(host.notify.mock.calls).toEqual([["Cancelled", "info"]]);
 	});
@@ -419,7 +419,7 @@ describe("automatic naming", () => {
 			await host.prompt(LONG_PROMPT);
 			await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
 			await host.settled();
-			expect(host.signal(host.requests[0]).aborted).toBe(true);
+			expect(host.signal(host.requests[0]!).aborted).toBe(true);
 			expect(host.names).toEqual([]);
 			expect(host.notify).not.toHaveBeenCalled();
 		} finally {
@@ -436,7 +436,7 @@ describe("automatic naming", () => {
 		await host.settled();
 		expect(shutdownDone, "shutdown is waiting").toBe(false);
 
-		host.requests[0].settle(answer("A late title"));
+		host.requests[0]!.settle(answer("A late title"));
 		await shutdown;
 		expect(host.names).toEqual(["A late title"]);
 	});
@@ -447,10 +447,10 @@ describe("automatic naming", () => {
 		const shutdown = host.shutdown();
 		await vi.advanceTimersByTimeAsync(5_500);
 		await shutdown;
-		expect(host.signal(host.requests[0]).aborted).toBe(true);
+		expect(host.signal(host.requests[0]!).aborted).toBe(true);
 
 		// The model answers after all: there is no session left to name, and no one to tell.
-		host.requests[0].settle(answer("Too late"));
+		host.requests[0]!.settle(answer("Too late"));
 		await host.settled();
 		expect(host.names).toEqual([]);
 		expect(host.notify).not.toHaveBeenCalled();
@@ -469,9 +469,9 @@ describe("automatic naming", () => {
 		const host = setup({ settings: { sessionName: { model: "test/titler-1" } } });
 		await host.prompt(LONG_PROMPT);
 		await host.settled();
-		expect(host.requests[0].model).toBe("titler-1");
+		expect(host.requests[0]!.model).toBe("titler-1");
 		expect(host.notify).not.toHaveBeenCalled();
-		host.requests[0].settle(answer("A title", { model: "titler-1" }));
+		host.requests[0]!.settle(answer("A title", { model: "titler-1" }));
 		await host.settled();
 		expect(host.usage[0]).toMatchObject({ model: "titler-1" });
 	});
@@ -494,7 +494,7 @@ describe("automatic naming", () => {
 		await host.settled();
 		expect(host.find).not.toHaveBeenCalled();
 		expect(host.notify).toHaveBeenCalledWith('sessionName.model "titler-1" is not a known model; naming with the session model', "warning");
-		expect(host.requests[0].model).toBe("main-1");
+		expect(host.requests[0]!.model).toBe("main-1");
 	});
 
 	it("falls back to the session model, and says why, when the model of sessionName.model is unknown or not signed in", async () => {
@@ -502,13 +502,13 @@ describe("automatic naming", () => {
 		await unknown.prompt(LONG_PROMPT);
 		await unknown.settled();
 		expect(unknown.notify).toHaveBeenCalledWith('sessionName.model "test/nope" is not a known model; naming with the session model', "warning");
-		expect(unknown.requests[0].model).toBe("main-1");
+		expect(unknown.requests[0]!.model).toBe("main-1");
 
 		const signedOut = setup({ signedIn: false, settings: { sessionName: { model: "test/titler-1" } } });
 		await signedOut.prompt(LONG_PROMPT);
 		await signedOut.settled();
 		expect(signedOut.notify).toHaveBeenCalledWith('sessionName.model "test/titler-1" is not signed in; naming with the session model', "warning");
-		expect(signedOut.requests[0].model).toBe("main-1");
+		expect(signedOut.requests[0]!.model).toBe("main-1");
 	});
 });
 
@@ -576,13 +576,13 @@ describe("/session-name", () => {
 
 		// What the assistant said is not what the session is about.
 		expect(host.requests).toHaveLength(1);
-		expect(host.requests[0].context.systemPrompt).toContain("oldest first");
-		const sent = JSON.stringify(host.requests[0].context.messages);
+		expect(host.requests[0]!.context.systemPrompt).toContain("oldest first");
+		const sent = JSON.stringify(host.requests[0]!.context.messages);
 		expect(sent).toContain("1. Fix the login crash");
 		expect(sent).toContain("2. and add a regression test");
 		expect(sent).not.toContain("Sure, the login page");
 
-		host.requests[0].settle(answer("Fix login crash"));
+		host.requests[0]!.settle(answer("Fix login crash"));
 		await running;
 		expect(host.names).toEqual(["Old name", "Fix login crash"]);
 		expect(host.notify).toHaveBeenCalledWith("Session named: Fix login crash", "info");
@@ -603,7 +603,7 @@ describe("/session-name", () => {
 		const running = host.run("", rpc);
 		await host.settled();
 		expect(host.requests).toHaveLength(1);
-		host.requests[0].settle(answer("Fix login crash"));
+		host.requests[0]!.settle(answer("Fix login crash"));
 		await running;
 		expect(host.names).toEqual(["Fix login crash"]);
 	});
@@ -615,7 +615,7 @@ describe("/session-name", () => {
 		expect(host.loader, "the loader took the editor").toBeDefined();
 		host.loader!.handleInput("\x1b");
 		await running;
-		expect(host.signal(host.requests[0]).aborted).toBe(true);
+		expect(host.signal(host.requests[0]!).aborted).toBe(true);
 		expect(host.notify).toHaveBeenCalledWith("Cancelled", "info");
 		expect(host.names).toEqual(["Old name"]);
 	});
@@ -624,7 +624,7 @@ describe("/session-name", () => {
 		const host = setup({ entries: [userEntry("u0", null, "Fix the login crash")] });
 		const running = host.run("");
 		await host.settled();
-		host.requests[0].settle(answer("", { stopReason: "error", errorMessage: "rate limited" }));
+		host.requests[0]!.settle(answer("", { stopReason: "error", errorMessage: "rate limited" }));
 		await running;
 		expect(host.notify).toHaveBeenCalledWith("Could not name the session: rate limited", "error");
 		expect(host.names).toEqual([]);
