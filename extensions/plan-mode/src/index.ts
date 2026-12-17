@@ -14,8 +14,8 @@
  */
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { AssistantMessage, TextContent } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { CustomEntry, ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Key } from "@earendil-works/pi-tui";
 import { command } from "@pi-extensions/command-kit";
 import { isSafeCommand } from "./safe-command.ts";
@@ -23,9 +23,14 @@ import { allStepsComplete, extractTodoItems, markCompletedSteps, type TodoItem }
 
 // Tools
 const PLAN_MODE_TOOLS = ["read", "bash", "grep", "find", "ls", "ask_user_question"];
-const NORMAL_MODE_TOOLS = ["read", "bash", "edit", "write"];
 const PLAN_MODE_DISABLED_TOOLS = new Set<string>(["edit", "write"]);
-const PLAN_MANAGED_TOOLS = new Set<string>([...PLAN_MODE_TOOLS, ...NORMAL_MODE_TOOLS]);
+
+/** `customType` of the plan-mode messages, as pi.sendMessage carries them. */
+const MODE_CONTEXT = "plan-mode-context";
+const EXECUTION_CONTEXT = "plan-execution-context";
+const EXECUTE_MESSAGE = "plan-mode-execute";
+/** What the context injected in plan mode begins with; a user prompt that repeats it is left out. */
+const MODE_MARKER = "[PLAN MODE ACTIVE]";
 
 interface PlanModeState {
 	enabled: boolean;
@@ -38,6 +43,11 @@ function isAssistantMessage(m: AgentMessage): m is AssistantMessage {
 	return m.role === "assistant" && Array.isArray(m.content);
 }
 
+/** The customType of a custom message; undefined for every other message. */
+function customTypeOf(message: AgentMessage): string | undefined {
+	return message.role === "custom" ? message.customType : undefined;
+}
+
 // Extract text content from an assistant message.
 // Includes thinking blocks: with reasoning-max models the [DONE:n] tags and
 // plan drafts usually land in thinking, not the visible text.
@@ -45,17 +55,24 @@ function getTextContent(message: AssistantMessage): string {
 	return message.content
 		.map((block) => {
 			if (block.type === "text") return block.text;
-			if (block.type === "thinking") return (block as { thinking?: string }).thinking ?? "";
+			if (block.type === "thinking") return block.thinking;
 			return "";
 		})
 		.join("\n");
+}
+
+/** The last custom entry of a kind on a branch. */
+function lastCustomEntry(branch: readonly SessionEntry[], customType: string): CustomEntry | undefined {
+	return branch.findLast((entry): entry is CustomEntry => entry.type === "custom" && entry.customType === customType);
 }
 
 export default function planModeExtension(pi: ExtensionAPI): void {
 	let planModeEnabled = false;
 	let executionMode = false;
 	let todoItems: TodoItem[] = [];
+	/** What enablePlanModeTools() took out of the active tools, to put back where it was. */
 	let removedTools: Array<{ name: string; index: number }> | undefined;
+	/** What it added, to take out again. */
 	let addedTools: string[] | undefined;
 
 	pi.registerFlag("plan", {
@@ -104,10 +121,6 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		return uniqueToolNames([...activeToolNames.filter((name) => !PLAN_MODE_DISABLED_TOOLS.has(name)), ...PLAN_MODE_TOOLS]);
 	}
 
-	function getNormalModeTools(activeToolNames: string[]): string[] {
-		return uniqueToolNames([...NORMAL_MODE_TOOLS, ...activeToolNames.filter((name) => !PLAN_MANAGED_TOOLS.has(name))]);
-	}
-
 	function enablePlanModeTools(): void {
 		const active = pi.getActiveTools();
 		if (removedTools === undefined) {
@@ -118,19 +131,18 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 	}
 
 	function restoreNormalModeTools(): void {
+		// enablePlanModeTools() ran when plan mode was entered, in this closure or from the
+		// saved state, so what it removed and what it added is known: the active tools as they
+		// were, whatever the user or another extension changed about them in the meantime.
 		const active = pi.getActiveTools();
-		if (removedTools !== undefined) {
-			const addedSet = new Set(addedTools ?? []);
-			const restored = active.filter((name) => !addedSet.has(name));
-			for (const { name, index } of removedTools) {
-				if (!restored.includes(name)) {
-					restored.splice(Math.min(index, restored.length), 0, name);
-				}
+		const added = new Set(addedTools ?? []);
+		const restored = active.filter((name) => !added.has(name));
+		for (const { name, index } of removedTools ?? []) {
+			if (!restored.includes(name)) {
+				restored.splice(Math.min(index, restored.length), 0, name);
 			}
-			pi.setActiveTools(uniqueToolNames(restored));
-		} else {
-			pi.setActiveTools(getNormalModeTools(active));
 		}
+		pi.setActiveTools(uniqueToolNames(restored));
 		removedTools = undefined;
 		addedTools = undefined;
 	}
@@ -178,53 +190,43 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 
 	pi.registerShortcut(Key.ctrlAlt("p"), {
 		description: "Toggle plan mode",
-		handler: async (ctx) => togglePlanMode(ctx),
+		handler: (ctx) => togglePlanMode(ctx),
 	});
 
 	// Block destructive shell commands in plan mode
-	pi.on("tool_call", async (event) => {
+	pi.on("tool_call", (event) => {
 		if (!planModeEnabled || (event.toolName !== "bash" && event.toolName !== "powershell")) return;
 
-		const command = event.input.command as string;
+		const line = event.input.command as string;
 		const shell = event.toolName === "powershell" ? "powershell" : "bash";
-		if (!isSafeCommand(command, shell)) {
+		if (!isSafeCommand(line, shell)) {
 			return {
 				block: true,
-				reason: `Plan mode: command blocked (not allowlisted). Use /plan to disable plan mode first.\nCommand: ${command}`,
+				reason: `Plan mode: command blocked (not allowlisted). Use /plan to disable plan mode first.\nCommand: ${line}`,
 			};
 		}
 	});
 
 	// Filter out stale plan/execution context messages
-	pi.on("context", async (event) => {
-		let lastExecIdx = -1;
-		if (executionMode) {
-			for (let i = event.messages.length - 1; i >= 0; i--) {
-				if ((event.messages[i] as AgentMessage & { customType?: string }).customType === "plan-execution-context") {
-					lastExecIdx = i;
-					break;
-				}
-			}
-		}
+	pi.on("context", (event) => {
+		// In execution mode every execution context but the latest one is stale.
+		const lastExecIdx = executionMode ? event.messages.findLastIndex((message) => customTypeOf(message) === EXECUTION_CONTEXT) : -1;
 
 		return {
-			messages: event.messages.filter((m, idx) => {
-				const msg = m as AgentMessage & { customType?: string };
-				if (!executionMode && msg.customType === "plan-execution-context") return false;
-				if (executionMode && msg.customType === "plan-execution-context" && idx !== lastExecIdx) return false;
+			messages: event.messages.filter((message, idx) => {
+				const customType = customTypeOf(message);
+				if (!executionMode && customType === EXECUTION_CONTEXT) return false;
+				if (executionMode && customType === EXECUTION_CONTEXT && idx !== lastExecIdx) return false;
 				if (planModeEnabled) return true;
 
-				if (msg.customType === "plan-mode-context") return false;
-				if (msg.role !== "user") return true;
+				if (customType === MODE_CONTEXT) return false;
+				if (message.role !== "user") return true;
 
-				const content = msg.content;
+				const content = message.content;
 				if (typeof content === "string") {
-					return !content.includes("[PLAN MODE ACTIVE]");
+					return !content.includes(MODE_MARKER);
 				}
-				if (Array.isArray(content)) {
-					return !content.some((c) => c.type === "text" && (c as TextContent).text?.includes("[PLAN MODE ACTIVE]"));
-				}
-				return true;
+				return !content.some((part) => part.type === "text" && part.text.includes(MODE_MARKER));
 			}),
 		};
 	});
@@ -232,13 +234,13 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 	// Inject plan/execution context before a user prompt. Runs started by custom messages, such as
 	// background task notifications, skip it: the context from the last prompt is still in the
 	// conversation, and adding it again on every notification would only repeat it.
-	pi.on("before_agent_start", async (event) => {
+	pi.on("before_agent_start", (event) => {
 		if (event.messageType !== "user") return;
 
 		if (planModeEnabled) {
 			return {
 				message: {
-					customType: "plan-mode-context",
+					customType: MODE_CONTEXT,
 					content: `[PLAN MODE ACTIVE]
 You are in plan mode - a read-only exploration mode for safe code analysis.
 
@@ -267,7 +269,7 @@ Do NOT attempt to make changes - just describe what you would do.`,
 			const todoList = remaining.map((t) => `${t.step}. ${t.text}`).join("\n");
 			return {
 				message: {
-					customType: "plan-execution-context",
+					customType: EXECUTION_CONTEXT,
 					content: `[EXECUTING PLAN - Full tool access enabled]
 
 Remaining steps:
@@ -282,7 +284,7 @@ After completing a step, include a [DONE:n] tag in your response.`,
 	});
 
 	// Track progress after each turn
-	pi.on("turn_end", async (event, ctx) => {
+	pi.on("turn_end", (event, ctx) => {
 		if (!executionMode || todoItems.length === 0) return;
 		if (!isAssistantMessage(event.message)) return;
 
@@ -299,7 +301,7 @@ After completing a step, include a [DONE:n] tag in your response.`,
 		// Check if execution is complete
 		if (executionMode && todoItems.length > 0) {
 			// Fallback: the model wrapped up without [DONE:n] tags ("All steps complete").
-			const lastAssistant = [...event.messages].reverse().find(isAssistantMessage);
+			const lastAssistant = event.messages.findLast(isAssistantMessage);
 			if (lastAssistant && allStepsComplete(getTextContent(lastAssistant))) {
 				for (const t of todoItems) t.completed = true;
 			}
@@ -322,7 +324,7 @@ After completing a step, include a [DONE:n] tag in your response.`,
 		if (!planModeEnabled || !ctx.hasUI) return;
 
 		// Extract todos from last assistant message; only prompt when this turn produced a plan
-		const lastAssistant = [...event.messages].reverse().find(isAssistantMessage);
+		const lastAssistant = event.messages.findLast(isAssistantMessage);
 		const extracted = lastAssistant ? extractTodoItems(getTextContent(lastAssistant)) : [];
 		if (extracted.length === 0) return;
 
@@ -358,7 +360,7 @@ ${remainingList}
 Start with: ${firstTodoItem.text}
 After completing a step, include a [DONE:n] tag in your response.`;
 			pi.sendMessage(planTodoListMessage, { deliverAs: "followUp" });
-			pi.sendMessage({ customType: "plan-mode-execute", content: execMessage, display: true }, { triggerTurn: true, deliverAs: "followUp" });
+			pi.sendMessage({ customType: EXECUTE_MESSAGE, content: execMessage, display: true }, { triggerTurn: true, deliverAs: "followUp" });
 		} else if (choice === "Refine the plan") {
 			const refinement = await ctx.ui.editor("Refine the plan:", "");
 			if (refinement?.trim()) {
@@ -375,14 +377,12 @@ After completing a step, include a [DONE:n] tag in your response.`;
 		todoItems = [];
 
 		const branch = ctx.sessionManager.getBranch();
-		const planModeEntry = branch
-			.filter((e: { type: string; customType?: string }) => e.type === "custom" && e.customType === "plan-mode")
-			.pop() as { data?: PlanModeState } | undefined;
+		const saved = lastCustomEntry(branch, "plan-mode")?.data as PlanModeState | undefined;
 
-		if (planModeEntry?.data) {
-			planModeEnabled = planModeEntry.data.enabled ?? planModeEnabled;
-			todoItems = (planModeEntry.data.todos ?? []).map((t) => ({ ...t }));
-			executionMode = planModeEntry.data.executing ?? executionMode;
+		if (saved) {
+			planModeEnabled = saved.enabled ?? planModeEnabled;
+			todoItems = (saved.todos ?? []).map((t) => ({ ...t }));
+			executionMode = saved.executing ?? executionMode;
 		} else if (!wasPlanMode) {
 			removedTools = undefined;
 			addedTools = undefined;
@@ -390,25 +390,13 @@ After completing a step, include a [DONE:n] tag in your response.`;
 
 		// On resume: re-scan messages on the active branch AFTER the last "plan-mode-execute"
 		// to rebuild completion state without picking up [DONE:n] from previous plans.
-		const isResume = planModeEntry !== undefined;
+		const isResume = saved !== undefined;
 		if (isResume && executionMode && todoItems.length > 0) {
-			let executeIndex = -1;
-			for (let i = branch.length - 1; i >= 0; i--) {
-				const entry = branch[i] as { type: string; customType?: string };
-				if (entry.customType === "plan-mode-execute") {
-					executeIndex = i;
-					break;
-				}
-			}
-
-			const messages: AssistantMessage[] = [];
-			for (let i = executeIndex + 1; i < branch.length; i++) {
-				const entry = branch[i];
-				if (entry.type === "message" && "message" in entry && isAssistantMessage(entry.message as AgentMessage)) {
-					messages.push(entry.message as AssistantMessage);
-				}
-			}
-			const allText = messages.map(getTextContent).join("\n");
+			const executeIndex = branch.findLastIndex((entry) => entry.type === "custom" && entry.customType === EXECUTE_MESSAGE);
+			const allText = branch
+				.slice(executeIndex + 1)
+				.flatMap((entry) => (entry.type === "message" && isAssistantMessage(entry.message) ? [getTextContent(entry.message)] : []))
+				.join("\n");
 			markCompletedSteps(allText, todoItems);
 		}
 
@@ -421,11 +409,11 @@ After completing a step, include a [DONE:n] tag in your response.`;
 	}
 
 	// Restore state on session start/resume and branch navigation
-	pi.on("session_start", async (_event, ctx) => {
+	pi.on("session_start", (_event, ctx) => {
 		restoreState(ctx, true);
 	});
 
-	pi.on("session_tree", async (_event, ctx) => {
+	pi.on("session_tree", (_event, ctx) => {
 		restoreState(ctx, false);
 	});
 }
