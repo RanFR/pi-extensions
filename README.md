@@ -1,6 +1,6 @@
 # pi-extensions
 
-自用的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.9.1**。
+自用的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.10.0**。
 
 ## 扩展一览
 
@@ -42,14 +42,14 @@
 ```
 ├── package.json / package-lock.json   workspaces: extensions/* 与 packages/*；devDependencies 精确锁定 pi 与工具链
 ├── tsconfig.json                      全部扩展、测试与脚本的类型检查（erasableSyntaxOnly, noUnusedLocals/Parameters, allowImportingTsExtensions）
-├── tsconfig.strict-index.json         额外开启 noUncheckedIndexedAccess 的扩展（目前 batch-runner 与 command-kit）
-├── biome.json / .prettierrc.json      lint（biome）与格式（prettier：tab、双引号、printWidth 150）
+├── biome.json / .prettierrc.json      lint 与 import 排序（biome check：不带 await 的 async、认知复杂度上限 25 等规则在此）与格式（prettier：tab、双引号、printWidth 150）
 ├── knip.jsonc                         未使用的文件 / 依赖 / 导出（npm run knip）
 ├── vitest.config.ts                   extensions/*/test/**/*.test.ts、packages/*/test/**/*.test.ts 与 test/**/*.test.ts
 ├── test/                              仓库级测试：打包与 link 脚本、.gitignore、跨扩展的约定、命令契约（command-contract.test.ts）
 ├── packages/command-kit/              斜杠命令的定义方式（声明式定义 → 解析 / 帮助 / 出错提示 / 补全 / 菜单描述），布局与扩展相同，随每个带命令的扩展进离线包
+├── packages/common/                   多个扩展共用的小件：时长的读法与写法、文本截断、计时、错误消息、git 调用约定、pi 发送一轮对话所用的设置；随依赖它的扩展进离线包
 ├── extensions/<name>/                 一个扩展一个目录：package.json（pi.extensions 声明入口 ./src/index.ts）、src/（源码）、test/、README；改编自他人代码的另带 LICENSE / NOTICE
-├── scripts/                           带 // @ts-check 的 .mjs，由 npm run typecheck 一并检查
+├── scripts/                           带 // @ts-check 的 .mjs（lib/ 是它们共用的），由 npm run typecheck 一并检查
 │   ├── link.mjs                       开发期：把 extensions/* symlink 到 ~/.pi/agent/extensions/
 │   ├── verify-bundle.mjs              用 pi 真实的扩展加载器加载暂存产物，断言 0 错误 + 期望的工具 / 命令
 │   ├── pack.mjs                       暂存 → 拷贝运行时依赖 → 跨平台检查 → 导入检查 → verify → tar.gz / zip / sha256 / manifest
@@ -61,13 +61,13 @@
 ## 环境要求
 
 - Node.js ≥ 22.19.0（与 pi 1.9 一致）、npm
-- 本机安装 pi（`pi --version` 为 1.9.1）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
+- 本机安装 pi（`pi --version` 为 1.10.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
 
 ## 开发
 
 ```bash
 npm install            # 安装 pi 类型/运行时、vitest、prettier、biome、各扩展声明的运行时依赖（croner、nanoid），并把 packages/ 链接进 node_modules/
-npm run link           # symlink 12 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
+npm run link           # symlink 13 个扩展到 ~/.pi/agent/extensions/（旧的拷贝与散文件移到 extensions-backup/<时间戳>/）
 # 在 pi 会话里 /reload；改代码后即时生效，不需要复制
 npm run check          # format:check → lint → typecheck → knip → test，推送前必须全绿
 ```
@@ -78,7 +78,7 @@ npm run check          # format:check → lint → typecheck → knip → test�
 
 | 命令                        | 作用                                                                                                                                                                                                               |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run typecheck`         | `tsc --noEmit`（全部）+ `tsc -p tsconfig.strict-index.json`                                                                                                                                                        |
+| `npm run typecheck`         | `tsc --noEmit`（全部源码与脚本；`noUncheckedIndexedAccess` 对所有包开启）                                                                                                                                          |
 | `npm test` / `npm run test` | vitest；`schedule-prompt/test/integration.test.ts` 会用真实 pi 加载器 + 本地假模型跑一遍，`test/pack.test.ts` 会在仓库副本上跑一遍打包（不带加载验证），`test/command-contract.test.ts` 会加载全部扩展核对命令规范 |
 | `npm run knip`              | 未使用的文件、依赖、导出（配置在 `knip.jsonc`）                                                                                                                                                                    |
 | `npm run format`            | prettier 写入                                                                                                                                                                                                      |
@@ -108,23 +108,23 @@ npm run check && npm run pack
 
 ## 跟进 pi 新版本
 
-1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。schedule-prompt 的 devDependency `@earendil-works/pi-agent-core` 要一起改成同一版本：两者不一致时 npm 会在 `extensions/schedule-prompt/node_modules/` 下装第二份 pi-agent-core，它的测试里 `AgentMessage` 与 pi-coding-agent 自带的那份成了两个类型。
+1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。
 2. 根 `package.json` 的 `overrides` 把 pi 依赖的 `minimatch` 钉在 `11.0.12`：pi 1.10.0 精确依赖 `minimatch@11.0.9`，而 11.0.9 命中三条低危通告（GHSA-3924-r96c-gp9w、GHSA-2mvf-44v5-7m6v、GHSA-49wm-jrhm-7jr8，都是匹配器缓存的键碰撞，修复分别在 11.0.10 / 11.0.11 / 11.0.12）。pi 自己的依赖升到 `>= 11.0.12` 那天（看 `node_modules/@earendil-works/pi-coding-agent/package.json`）就删掉这条 override，并 `npm install` 让 lockfile 跟着变。
 3. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
-4. `npm run check`：类型错误和 `integration.test.ts`会最先暴露 API 变化；按 pi 的`CHANGELOG.md` 里 Breaking Changes 修。
+4. `npm run check`：类型错误和 `integration.test.ts` 会最先暴露 API 变化；按 pi 的 `CHANGELOG.md` 里 Breaking Changes 修。
 5. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。
-6. 核对 commit 扩展手抄的 pi 默认值：`commit/src/index.ts` 的 `conversationTurn()`（重试次数、退避、`httpIdleTimeoutMs`，对应 pi 的 `settings-defaults.ts` 与 `http-dispatcher.ts`）和 `commit/src/progress.ts` 的 `FRAMES` / `FRAME_MS`（对应 pi-tui 的 `components/loader.ts`）。这些值 pi 没有导出，变了不会报类型错误。
+6. 核对 `packages/common/src/pi-defaults.ts` 里手抄自 pi 的常量：`NO_TIMEOUT_MS`（空闲超时关闭时 pi 传给请求的超时值，common 的测试拿它和已安装 pi 的文本比对）、`PI_DEFAULT_THINKING_LEVEL`（session-clear 的集成测试把关）、`SPINNER_FRAMES` / `SPINNER_FRAME_MS`（pi-tui 的 loader，靠眼睛）。这些值 pi 没有导出，变了不会报类型错误；`conversationTurn()` 的重试与超时默认值经 pi 自己的 `SettingsManager` 读取，不用核对。
 7. 更新 README 顶部的"目标版本"，改根 `package.json` 的 `version`（离线包的版本，跟进一次 pi 新版本算 minor），上次打包后有变化的扩展递增各自 `package.json` 的 `version`，`npm run pack`，把新包和同版本的 pi 一起带到离线机。
 
 ## 新增扩展
 
-1. 按统一布局建目录（8 个扩展一致，`test/conventions.test.ts` 守着它）：`package.json`、`README.md`、`src/`（源码；入口固定为 `src/index.ts`，默认导出 `function (pi: ExtensionAPI)`）、`test/`（测试与测试辅助）；改编自他人代码的另带 `LICENSE` / `NOTICE`。入口在 `package.json` 里声明：`"pi": { "extensions": ["./src/index.ts"] }`——pi 先读这个字段，找不到才回退到目录顶层的 `index.ts`，而它不会自动发现 `src/`，所以这条声明不能省。模块多的扩展按职责分子目录（codex-tools 的 `src/commands/`、schedule-prompt 的 `src/ui/`），其余模块与 `index.ts` 平级放在 `src/` 下；扩展目录下不直接放 `.ts` 文件。
+1. 按统一布局建目录（13 个扩展一致，`test/conventions.test.ts` 守着它）：`package.json`、`README.md`、`src/`（源码；入口固定为 `src/index.ts`，默认导出 `function (pi: ExtensionAPI)`）、`test/`（测试与测试辅助）；改编自他人代码的另带 `LICENSE` / `NOTICE`。入口在 `package.json` 里声明：`"pi": { "extensions": ["./src/index.ts"] }`——pi 先读这个字段，找不到才回退到目录顶层的 `index.ts`，而它不会自动发现 `src/`，所以这条声明不能省。模块多的扩展按职责分子目录（codex-tools 的 `src/commands/`、schedule-prompt 的 `src/ui/`），其余模块与 `index.ts` 平级放在 `src/` 下；扩展目录下不直接放 `.ts` 文件。
 2. `package.json`：`name`、`version`、`description`、`license`、`type: "module"`；用到的 pi 包写进 `peerDependencies`（范围 `*`），**不要**写进 `dependencies`（pi 会在加载时映射到自己的副本，带一份会造成重复模块并收到警告）；真正的运行时依赖用精确版本写进 `dependencies`：开发期 `npm install` 会把它们装到根 `node_modules/`（与其它依赖版本冲突时嵌套在扩展自己的 `node_modules/` 下，目前 nanoid 5 与 vite 带的 nanoid 3 就是这样），jiti 从扩展文件向上查找就能解析；打包时 `pack.mjs` 再把它们收回扩展目录。
 3. 在 `scripts/verify-bundle.mjs` 的 `EXPECTED` 里登记它注册的工具与命令——没有登记的扩展会让 `npm run pack` 失败。
 4. 命令一律用 `@pi-extensions/command-kit` 的 `command(pi, name, { … })` 定义，并把 `"@pi-extensions/command-kit": "<当前版本>"` 写进 `dependencies`（精确版本，`npm run pack` 会核对；`test/command-contract.test.ts` 会核对它等于 `packages/command-kit/package.json` 的版本）。不要手写参数解析、用法文本或 `getArgumentCompletions`：规则见上面的[命令规范](#命令规范)，写法见 [packages/command-kit/README.md](packages/command-kit/README.md)。
-5. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。想启用 `noUncheckedIndexedAccess` 就把目录加进 `tsconfig.strict-index.json` 的 `include`。
+5. 测试放在 `extensions/<name>/test/*.test.ts`，vitest 自动发现；跨扩展的约定、脚本和仓库配置的测试放根目录 `test/`。`noUncheckedIndexedAccess` 对全部包开启：按下标取到的元素是 `T | undefined`，要么检查，要么在确定存在的地方用 `!`（断言写在取值那一行，不要散到每个用到处）。
 6. 本仓库的约定：相对导入带 `.ts` 后缀（与 pi 自身一致，jiti 直接加载）；只用可擦除的 TypeScript 语法（不用 `enum`、参数属性、`namespace`；`tsc` 的 `erasableSyntaxOnly` 会拒绝），这样将来 pi 若改用 Node 原生类型剥离也能加载；按键不要自己比较转义序列——可配置的键位（上下、确认、取消、中断）走 `KeybindingsManager` 的 `tui.select.*` / `app.interrupt`，查看器类固定的单字母快捷键直接比较字符或用 pi-tui 的 `matchesKey`。
-7. 导出给别的模块用的符号才加 `export`。`npm run knip` 报告没人用的文件、依赖和导出，但测试文件也算入口，所以只被测试使用的导出它不报——为测试留的缝，在注释里写明。
+7. 导出给别的模块用的符号才加 `export`。`npm run knip` 报告没人用的文件、依赖和导出，但测试文件也算入口，所以只被测试使用的导出它不报；`npm run knip:prod` 把这些列出来（只报告，不影响退出码）——为测试留的缝越少越好，留了就在注释里写明。
 
 ## 与 pi-config 的关系
 

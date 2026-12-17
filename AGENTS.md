@@ -23,8 +23,8 @@ npm run pack       # 生成离线包到 dist/，含真实加载验证
 
 ## 代码风格
 
-- prettier：Tab 缩进、双引号、`printWidth: 150`、LF 换行；YAML 用 2 空格。lint 用 biome，显式 `any` 为 error（测试除外）。
-- `tsc` 开启 `strict` 与 `erasableSyntaxOnly`：不用 `enum`、参数属性、`namespace`；未使用的局部变量会让 `npm run typecheck` 失败。
+- prettier：Tab 缩进、双引号、`printWidth: 150`、LF 换行；YAML 用 2 空格。lint 用 biome（`biome check`，含 import 排序），显式 `any` 为 error（测试除外）；不带 `await` 的 `async`、认知复杂度超过 25 的函数是 error（九个历史超标的文件上限 110，见 `biome.json`），超过 4 个参数是 warning。
+- `tsc` 开启 `strict`、`noUncheckedIndexedAccess` 与 `erasableSyntaxOnly`：不用 `enum`、参数属性、`namespace`；未使用的局部变量会让 `npm run typecheck` 失败。
 - 相对导入带 `.ts` 后缀：`import { RESPONSE_LANGUAGE } from "../language.ts";`。
 - 命名：函数与变量 `camelCase`，类型 `PascalCase`，常量 `UPPER_SNAKE_CASE`，多词文件 `kebab-case`（`cron-widget.ts`）。
 - 注释、命令描述与通知用英文，README 用中文。
