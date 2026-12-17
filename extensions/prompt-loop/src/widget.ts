@@ -2,7 +2,7 @@
  * TUI status bar, widget, and `/loop status` report formatting.
  */
 
-import { formatDuration } from "./parser.ts";
+import { formatDuration, oneLine, truncate } from "@pi-extensions/common";
 import type { LoopSnapshot, LoopStopReason } from "./types.ts";
 
 export const WIDGET_KEY = "prompt-loop";
@@ -11,9 +11,7 @@ export const STATUS_KEY = "prompt-loop";
 const MAX_PROMPT_PREVIEW = 72;
 
 function truncatePrompt(prompt: string): string {
-	const singleLine = prompt.replace(/\s+/g, " ").trim();
-	if (singleLine.length <= MAX_PROMPT_PREVIEW) return singleLine;
-	return `${singleLine.slice(0, MAX_PROMPT_PREVIEW - 3)}...`;
+	return truncate(oneLine(prompt), MAX_PROMPT_PREVIEW);
 }
 
 function formatStopReason(reason: LoopStopReason | undefined): string {

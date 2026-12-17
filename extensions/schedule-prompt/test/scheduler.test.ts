@@ -167,7 +167,7 @@ describe("CronScheduler — subagent path marker delivery", () => {
 		await vi.waitFor(() => expect(pi.sendMessage).toHaveBeenCalledTimes(2));
 
 		const [doneMsg] = pi.sendMessage.mock.calls[1];
-		expect(doneMsg.details.output).toHaveLength(501); // 500 + ellipsis char
+		expect(doneMsg.details.output).toHaveLength(500); // 499 and the ellipsis
 		expect(doneMsg.details.output.endsWith("…")).toBe(true);
 	});
 
@@ -185,7 +185,7 @@ describe("CronScheduler — subagent path marker delivery", () => {
 		// Both `details.error` (renderer) and `content` (LLM, since notify=true)
 		// see the truncated form so neither floods the chat with stack traces /
 		// verbose API errors.
-		expect(errMsg.details.error).toHaveLength(501);
+		expect(errMsg.details.error).toHaveLength(500);
 		expect(errMsg.details.error.endsWith("…")).toBe(true);
 		expect(errMsg.content[0].text).toEqual(errMsg.details.error);
 	});

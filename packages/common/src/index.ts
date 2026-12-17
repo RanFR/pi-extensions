@@ -8,6 +8,7 @@
  * @module
  */
 
+export { MAX_TIMER_MS, parseDuration } from "./duration.ts";
 export { messageOf } from "./error.ts";
 export { firstLine, formatDuration, formatInt, formatTokens, oneLine, truncate } from "./format.ts";
 export { type ExecFn, DIFF_FLAGS, READ_TIMEOUT_MS, UNQUOTED_PATHS } from "./git.ts";

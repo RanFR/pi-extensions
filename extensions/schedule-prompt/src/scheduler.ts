@@ -1,6 +1,7 @@
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { Cron } from "croner";
+import { MAX_TIMER_MS, messageOf, parseDuration, truncate } from "@pi-extensions/common";
 import type { CronStorage } from "./storage.ts";
 import { runSubagentOnce, type SubagentResult } from "./subagent.ts";
 import type { CronJob, CronJobStatus, CronJobType, ScheduledPromptDetails } from "./types.ts";
@@ -15,37 +16,16 @@ type ValidateScheduleResult = { ok: true; schedule: string; intervalMs?: number 
 type CronExpressionValidation = { valid: true; normalized: string } | { valid: false; error: string };
 
 const SUBAGENT_OUTPUT_SNIPPET_LENGTH = 500;
+/** `text` cut to `SUBAGENT_OUTPUT_SNIPPET_LENGTH` characters, an ellipsis where it was cut. */
+function clip(text: string): string {
+	return truncate(text, SUBAGENT_OUTPUT_SNIPPET_LENGTH);
+}
 
 /** How often a scheduled prompt that pi could not accept yet is retried. */
 const DELIVERY_RETRY_MS = 1000;
 
 /** Minimum allowed interval for repeating interval jobs (prevents runaway queues). */
 const MIN_INTERVAL_MS = 30 * 1000;
-
-/** Milliseconds per unit accepted by relative-time and interval strings. */
-const UNIT_MS: Record<string, number> = {
-	s: 1000,
-	m: 60 * 1000,
-	h: 60 * 60 * 1000,
-	d: 24 * 60 * 60 * 1000,
-};
-
-/**
- * The longest delay Node's timers hold. Anything above it is clamped to 1 ms with a
- * TimeoutOverflowWarning, so a one-shot a month out would fire at once and a month-long
- * interval would send its prompt thousands of times a second.
- */
-const MAX_TIMER_MS = 2 ** 31 - 1;
-
-/** Truncate `text` to `SUBAGENT_OUTPUT_SNIPPET_LENGTH`, appending an ellipsis if cut. */
-function snippet(text: string): string {
-	return text.length > SUBAGENT_OUTPUT_SNIPPET_LENGTH ? `${text.slice(0, SUBAGENT_OUTPUT_SNIPPET_LENGTH)}…` : text;
-}
-
-/** Human-readable message for an unknown error value. */
-function errMsg(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
 
 /** Text of a user turn: pi stores it as a string or as an array of content parts. */
 function userMessageText(content: UserMessage["content"]): string {
@@ -318,7 +298,7 @@ export class CronScheduler {
 				this.jobs.set(job.id, cron);
 			}
 		} catch (error) {
-			this.notifyUser(`Failed to schedule job ${job.id}: ${errMsg(error)}`, "error");
+			this.notifyUser(`Failed to schedule job ${job.id}: ${messageOf(error)}`, "error");
 			this.emitChange();
 		}
 	}
@@ -374,7 +354,7 @@ export class CronScheduler {
 	private fire(job: CronJob): void {
 		this.executeJob(job).catch((error) => {
 			if (this.stopped) return;
-			this.notifyUser(`Failed to execute job ${job.id}: ${errMsg(error)}`, "error");
+			this.notifyUser(`Failed to execute job ${job.id}: ${messageOf(error)}`, "error");
 			this.emitChange();
 		});
 	}
@@ -491,7 +471,7 @@ export class CronScheduler {
 			// A stale ctx (session replaced underneath a deferred delivery) throws here;
 			// nothing of the old session may be written or shown any more.
 			if (!this.stopped) {
-				this.notifyUser(`Failed to execute job ${job.id}: ${errMsg(error)}`, "error");
+				this.notifyUser(`Failed to execute job ${job.id}: ${messageOf(error)}`, "error");
 				this.recordRun(job, "error");
 				this.emitChange();
 			}
@@ -607,14 +587,14 @@ export class CronScheduler {
 				// to post the marker. The marker is best-effort (pi may be invalidated
 				// during teardown) and must never leave the job stuck in "running".
 				if (result.ok) {
-					const output = snippet(result.text.trim()) || "(subagent produced no text output)";
+					const output = clip(result.text.trim()) || "(subagent produced no text output)";
 					this.recordRun(job, "success");
 					this.emitChange();
 					this.postSubagentMarker(job, "subagent_done", output);
 				} else {
 					// Truncate the error the same way as the success snippet — verbose
 					// API errors / stack traces would otherwise overflow the chat row.
-					const error = snippet(result.error.trim()) || "(subagent failed with empty error)";
+					const error = clip(result.error.trim()) || "(subagent failed with empty error)";
 					this.recordRun(job, "error");
 					this.emitChange();
 					this.postSubagentMarker(job, "subagent_error", error);
@@ -622,7 +602,7 @@ export class CronScheduler {
 			} catch (error) {
 				// Outer backstop: anything else (e.g. storage write failure) shouldn't
 				// escape the IIFE as an unhandled rejection.
-				this.notifyUser(`Subagent completion handler failed for job ${job.id}: ${errMsg(error)}`, "error");
+				this.notifyUser(`Subagent completion handler failed for job ${job.id}: ${messageOf(error)}`, "error");
 			}
 		})();
 	}
@@ -660,7 +640,7 @@ export class CronScheduler {
 				job.notify === true ? { deliverAs: "followUp", triggerTurn: true } : { triggerTurn: false },
 			);
 		} catch (error) {
-			this.notifyUser(`Failed to post ${mode} marker for job ${job.id}: ${errMsg(error)}`, "error");
+			this.notifyUser(`Failed to post ${mode} marker for job ${job.id}: ${messageOf(error)}`, "error");
 		}
 	}
 
@@ -726,25 +706,18 @@ export class CronScheduler {
 		}
 	}
 
-	/**
-	 * Parse relative time delta (e.g., "+10s", "+5m", "+1h")
-	 * Returns ISO timestamp if valid, null otherwise
-	 */
+	/** A relative time, `+10s`, `+5m`, `+1h30m`: the moment that far from now, as pi stores moments; null for what is no relative time. */
 	private static parseRelativeTime(delta: string): string | null {
-		const match = delta.match(/^\+(\d+)(s|m|h|d)$/);
-		if (!match) return null;
-
-		const ms = parseInt(match[1], 10) * UNIT_MS[match[2]];
-		return new Date(Date.now() + ms).toISOString();
+		if (!delta.startsWith("+")) return null;
+		const text = delta.slice(1);
+		// `+0s` is no duration to the parser; it is a relative time all the same, one that is already over.
+		const ms = parseDuration(text) ?? (/^0+[smhd]$/.test(text) ? 0 : null);
+		return ms === null ? null : new Date(Date.now() + ms).toISOString();
 	}
 
-	/**
-	 * Parse interval string to milliseconds
-	 */
+	/** An interval, `30s`, `5m`, `1h30m`: the milliseconds between two runs; null for what is no interval. */
 	private static parseInterval(interval: string): number | null {
-		const match = interval.match(/^(\d+)(s|m|h|d)$/);
-		if (!match) return null;
-		return parseInt(match[1], 10) * UNIT_MS[match[2]];
+		return parseDuration(interval);
 	}
 
 	/**
@@ -776,7 +749,7 @@ export class CronScheduler {
 			if (intervalMs > MAX_TIMER_MS) {
 				return {
 					ok: false,
-					error: `Interval is too long: ${schedule}. A timer can wait at most ${Math.floor(MAX_TIMER_MS / UNIT_MS.d)} days; for a longer period use a cron expression (for example '0 0 1 * *' for the first of each month).`,
+					error: `Interval is too long: ${schedule}. A timer can wait at most ${Math.floor(MAX_TIMER_MS / 86_400_000)} days; for a longer period use a cron expression (for example '0 0 1 * *' for the first of each month).`,
 				};
 			}
 			return { ok: true, schedule, intervalMs };
