@@ -1,6 +1,6 @@
 {
 	"name": "pi-extensions",
-	"version": "1.8.0",
+	"version": "1.9.0",
 	"private": true,
 	"type": "module",
 	"description": "RanFR 的 pi 扩展合集：统一开发、检查与离线打包（Windows / Linux / macOS）",
@@ -28,7 +28,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
-		"@earendil-works/pi-coding-agent": "1.10.0",
+		"@earendil-works/pi-coding-agent": "1.11.0",
 		"@types/node": "22.20.7",
 		"knip": "6.55.0",
 		"prettier": "3.10.2",
@@ -37,7 +37,7 @@
 	},
 	"overrides": {
 		"@earendil-works/pi-coding-agent": {
-			"minimatch": "11.0.12"
+			"semver": "7.8.6"
 		}
 	}
 }

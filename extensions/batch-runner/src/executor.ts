@@ -113,31 +113,59 @@ function withDefaults(deps: EngineDeps): ResolvedDeps {
 	};
 }
 
+/**
+ * The engine's environment, threaded unchanged through the whole callback
+ * chain: resolved dependencies, the leg the batch runs on, the batch state and
+ * the stop handle. "New session" boundaries swap `leg` for the fresh context.
+ */
+interface Run {
+	d: ResolvedDeps;
+	leg: BatchLeg;
+	state: BatchState;
+	stop: StopHandle;
+}
+
 // ============================================================================
 // Entry point
 // ============================================================================
 
 /**
+ * Input of `startBatch`: everything needed to run one batch.
+ */
+export interface StartBatchInput {
+	/** Engine dependencies (now/sleep/bell optional, defaults filled in). */
+	deps: EngineDeps;
+	/** The leg the batch runs on. */
+	leg: BatchLeg;
+	/** Batch state (the progress file is the single source of truth). */
+	state: BatchState;
+	/** Where the batch starts. */
+	start: StartPoint;
+	/** Stop control. */
+	stop: StopHandle;
+}
+
+/**
  * Starts a batch: resolves the start point (direct/fresh/switch) and enters the
  * execution loop; guarantees exactly one final summary.
  */
-export async function startBatch(deps: EngineDeps, leg: BatchLeg, state: BatchState, start: StartPoint, stop: StopHandle): Promise<void> {
-	const d = withDefaults(deps);
+export async function startBatch({ deps, leg, state, start, stop }: StartBatchInput): Promise<void> {
+	const run: Run = { d: withDefaults(deps), leg, state, stop };
 	try {
 		if (start.kind === "switch") {
-			await startWithSwitch(d, leg, state, start.sessionFile, start.index, stop);
+			await startWithSwitch(run, start.sessionFile, start.index);
 			return;
 		}
 		if (start.kind === "fresh") {
-			await startWithFresh(d, leg, state, start.index, stop);
+			await startWithFresh(run, start.index);
 			return;
 		}
-		await runFrom(d, leg, state, start.index, stop);
+		await runFrom(run, start.index);
 	} catch (e) {
 		// Engine-level safety net: any unexpected exception must still finalize
 		// (summary + activeBatch cleanup).
 		try {
-			await finalizeBatch(d, leg, state, stop, `Internal error: ${shortError(messageOf(e))}`);
+			await finalizeBatch(run, `Internal error: ${shortError(messageOf(e))}`);
 		} catch {
 			deps.onBatchEnd?.();
 		}
@@ -145,50 +173,43 @@ export async function startBatch(deps: EngineDeps, leg: BatchLeg, state: BatchSt
 }
 
 /** Resume: switches to the previous task's session file; falls back to a fresh session on failure. */
-async function startWithSwitch(
-	d: ResolvedDeps,
-	leg: BatchLeg,
-	state: BatchState,
-	sessionFile: string,
-	index: number,
-	stop: StopHandle,
-): Promise<void> {
+async function startWithSwitch(run: Run, sessionFile: string, index: number): Promise<void> {
 	let entered = false;
 	let switchError: unknown;
 	try {
-		const res = await leg.ctx.switchSession(sessionFile, {
+		const res = await run.leg.ctx.switchSession(sessionFile, {
 			withSession: async (fresh) => {
 				entered = true;
-				await runFrom(d, fresh, state, index, stop);
+				await runFrom({ ...run, leg: fresh }, index);
 			},
 		});
 		if (!entered || res.cancelled) {
-			await finalizeBatch(d, leg, state, stop, "Session switch cancelled");
+			await finalizeBatch(run, "Session switch cancelled");
 		}
 		return;
 	} catch (e) {
 		switchError = e;
 	}
 	// Fallback: run in a fresh session.
-	leg.ctx.ui.notify(
+	run.leg.ctx.ui.notify(
 		`Could not resume session ${baseName(sessionFile)}: ${shortError(messageOf(switchError))}; running the task in a fresh session instead`,
 		"warning",
 	);
-	await startWithFresh(d, leg, state, index, stop);
+	await startWithFresh(run, index);
 }
 
 /** Continues in a fresh session (shared by the fallback path and resumes whose first task is "new"). */
-async function startWithFresh(d: ResolvedDeps, leg: BatchLeg, state: BatchState, index: number, stop: StopHandle): Promise<void> {
-	const res = await leg.ctx.newSession({
+async function startWithFresh(run: Run, index: number): Promise<void> {
+	const res = await run.leg.ctx.newSession({
 		// Explicit session name (manifest `name:` line); when undefined the
 		// session stays unnamed (no setup is passed for undefined names).
-		name: state.tasks[index]?.name,
+		name: run.state.tasks[index]?.name,
 		withSession: async (fresh) => {
-			await runFrom(d, fresh, state, index, stop);
+			await runFrom({ ...run, leg: fresh }, index);
 		},
 	});
 	if (res.cancelled) {
-		await finalizeBatch(d, leg, state, stop, "Session switch cancelled");
+		await finalizeBatch(run, "Session switch cancelled");
 	}
 }
 
@@ -207,42 +228,43 @@ async function startWithFresh(d: ResolvedDeps, leg: BatchLeg, state: BatchState,
  * "Continue" tasks and a first task marked "continue" are sent in the current
  * session directly.
  */
-async function runFrom(d: ResolvedDeps, leg: BatchLeg, state: BatchState, startIndex: number, stop: StopHandle): Promise<void> {
+async function runFrom(run: Run, startIndex: number): Promise<void> {
 	let i = startIndex;
-	while (i < state.tasks.length) {
-		if (stop.stopFlag === "gentle") break; // Gentle stop: do not advance.
+	while (i < run.state.tasks.length) {
+		if (run.stop.stopFlag === "gentle") break; // Gentle stop: do not advance.
 
-		const record = state.tasks[i]!;
+		const record = run.state.tasks[i]!;
 		if (record.mode === "new") {
-			progress.saveProgress(state);
-			const res = await leg.ctx.newSession({
+			progress.saveProgress(run.state);
+			const res = await run.leg.ctx.newSession({
 				// Explicit session name (manifest `name:` line); unnamed when absent.
 				name: record.name,
 				withSession: async (fresh) => {
 					// This task runs in a brand-new session; later tasks keep
 					// advancing inside the same callback chain.
-					const action = await runTask(d, fresh, state, i, stop);
+					const freshRun = { ...run, leg: fresh };
+					const action = await runTask(freshRun, i);
 					if (action === "advance") {
-						await runFrom(d, fresh, state, i + 1, stop);
+						await runFrom(freshRun, i + 1);
 					} else {
-						await finalizeBatch(d, fresh, state, stop);
+						await finalizeBatch(freshRun);
 					}
 				},
 			});
 			if (res.cancelled) {
-				await finalizeBatch(d, leg, state, stop, "Session switch cancelled");
+				await finalizeBatch(run, "Session switch cancelled");
 			}
 			return; // Control has moved into the fresh callback.
 		}
 
-		const action = await runTask(d, leg, state, i, stop);
+		const action = await runTask(run, i);
 		if (action === "advance") {
 			i++;
 			continue;
 		}
 		break; // stop / terminate → finalize.
 	}
-	await finalizeBatch(d, leg, state, stop);
+	await finalizeBatch(run);
 }
 
 // ============================================================================
@@ -252,7 +274,8 @@ async function runFrom(d: ResolvedDeps, leg: BatchLeg, state: BatchState, startI
 /** What the caller should do after a task's attempt loop returns. */
 type TaskAction = "advance" | "stop" | "terminate";
 
-async function runTask(d: ResolvedDeps, leg: BatchLeg, state: BatchState, i: number, stop: StopHandle): Promise<TaskAction> {
+async function runTask(run: Run, i: number): Promise<TaskAction> {
+	const { d, leg, state, stop } = run;
 	const record = state.tasks[i]!;
 	let lastStatusAt = 0;
 
@@ -426,7 +449,8 @@ interface Watch {
  * a send that failed or a run that never started. Returns the failure to report,
  * or null once the run settled.
  */
-async function waitForSettled(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, watch: Watch, onTick: () => void): Promise<string | null> {
+async function waitForSettled(env: { d: ResolvedDeps; leg: BatchLeg }, record: TaskRecord, watch: Watch, onTick: () => void): Promise<string | null> {
+	const { d, leg } = env;
 	const startedAt = d.now();
 	const timeoutMs = d.sendFailTimeoutMs ?? 10_000;
 	// A void send has no promise to fail, and pi's prompt() has two async points
@@ -503,8 +527,7 @@ async function attemptOnce(d: ResolvedDeps, leg: BatchLeg, record: TaskRecord, o
 	try {
 		// (3) Wait for settled / send failure / watchdog.
 		failure = await waitForSettled(
-			d,
-			leg,
+			{ d, leg },
 			record,
 			{ sent: send.sent, settled, branchLengthBefore: leg.ctx.sessionManager.getBranch().length },
 			onTick,
@@ -548,7 +571,8 @@ export function lastAssistantMessage(ctx: BatchContext): { stopReason?: string; 
 
 /** Finalizes a batch: notify + widget + report.md + progress rename + state cleanup. Idempotent. */
 // biome-ignore lint/suspicious/useAwait: It is awaited, or left to run, as a promise by its callers.
-async function finalizeBatch(d: ResolvedDeps, leg: BatchLeg, state: BatchState, stop: StopHandle, reasonNote?: string): Promise<void> {
+async function finalizeBatch(run: Run, reasonNote?: string): Promise<void> {
+	const { d, leg, state, stop } = run;
 	if (stop.finalized) return;
 	stop.finalized = true;
 

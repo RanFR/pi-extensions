@@ -224,7 +224,14 @@ function main(options, problems, packed) {
 		const files = copyExtension(source, target);
 		const dependencies = Object.fromEntries(Object.entries(manifest.dependencies ?? {}).map(([name, version]) => [name, String(version)]));
 		for (const [name, declared] of Object.entries(dependencies)) {
-			copyDependency(folder, source, target, name, new Map(), { expectedVersion: EXACT_VERSION.test(declared) ? declared : undefined });
+			copyDependency({
+				folder,
+				fromDir: source,
+				targetExtensionDir: target,
+				name,
+				seen: new Map(),
+				closure: EXACT_VERSION.test(declared) ? { expectedVersion: declared } : undefined,
+			});
 		}
 
 		problems.push(...checkPortable(folder, target), ...checkImports(folder, target));
@@ -347,15 +354,15 @@ export function copyExtension(source, target) {
 /**
  * Copy a runtime dependency of an extension into its node_modules/, then everything that
  * dependency itself depends on. Resolved from the source tree (npm hoists to the root).
- * @param {string} folder Extension folder name, for messages.
- * @param {string} fromDir Directory the Node resolution starts from.
- * @param {string} targetExtensionDir The extension's folder in the stage.
- * @param {string} name Package name.
- * @param {Map<string, string>} seen Package name -> version, across the whole closure.
- * @param {{ expectedVersion?: string }} [closure] `expectedVersion`: the exact version the
- *   extension declares for this package, when it declares an exact one.
+ * @param {{ folder: string, fromDir: string, targetExtensionDir: string, name: string,
+ *   seen: Map<string, string>, closure?: { expectedVersion?: string } }} input
+ *   `folder`: extension folder name, for messages; `fromDir`: directory the Node resolution
+ *   starts from; `targetExtensionDir`: the extension's folder in the stage; `name`: package
+ *   name; `seen`: package name -> version, across the whole closure; `closure.expectedVersion`:
+ *   the exact version the extension declares for this package, when it declares an exact one.
  */
-export function copyDependency(folder, fromDir, targetExtensionDir, name, seen, closure = {}) {
+export function copyDependency(input) {
+	const { folder, fromDir, targetExtensionDir, name, seen, closure = {} } = input;
 	const dir = resolvePackageDir(fromDir, name, folder);
 	const manifest = readJson(join(dir, "package.json"));
 	if (closure.expectedVersion !== undefined && manifest.version !== closure.expectedVersion) {
@@ -386,7 +393,7 @@ export function copyDependency(folder, fromDir, targetExtensionDir, name, seen, 
 		return "copy";
 	});
 	for (const dependency of Object.keys(manifest.dependencies ?? {})) {
-		copyDependency(folder, dir, targetExtensionDir, dependency, seen);
+		copyDependency({ folder, fromDir: dir, targetExtensionDir, name: dependency, seen });
 	}
 }
 

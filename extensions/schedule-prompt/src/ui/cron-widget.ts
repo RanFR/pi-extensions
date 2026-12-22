@@ -84,12 +84,12 @@ export class CronWidget {
 	private cachedJobs: CronJob[] = [];
 	private unsubscribe: () => void;
 
-	constructor(storage: CronStorage, scheduler: CronScheduler, pi: ExtensionAPI, isVisible: () => boolean, sessionId?: string) {
-		this.storage = storage;
-		this.scheduler = scheduler;
-		this.pi = pi;
-		this.isVisible = isVisible;
-		this.sessionId = sessionId;
+	constructor(deps: { storage: CronStorage; scheduler: CronScheduler; pi: ExtensionAPI; isVisible: () => boolean; sessionId?: string }) {
+		this.storage = deps.storage;
+		this.scheduler = deps.scheduler;
+		this.pi = deps.pi;
+		this.isVisible = deps.isVisible;
+		this.sessionId = deps.sessionId;
 		// Re-render on add/remove/update/fire/error so the row count, status icons,
 		// and counters stay current without waiting for the 30s tick.
 		this.unsubscribe = this.pi.events.on("cron:change", () => this.refresh());

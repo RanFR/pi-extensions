@@ -70,7 +70,7 @@ interface ActiveBatch {
 
 /**
  * Fresh context type received by session-switch callbacks
- * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2, 1.7.0, 1.8.0, 1.9.0, 1.9.1 nor 1.10.0 package root
+ * (ReplacedSessionContext). Neither the 1.4.0, 1.5.2, 1.7.0, 1.8.0, 1.9.0, 1.9.1, 1.10.0 nor 1.11.0 package root
  * exports the type name, so it is derived structurally from newSession's
  * withSession callback signature.
  */
@@ -285,6 +285,16 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		dryRun: boolean;
 	}
 
+	/** Everything the planning helpers need about this command invocation. */
+	interface PlanInput {
+		/** The manifest's tasks. */
+		tasks: BatchTask[];
+		/** Options as asked on this command line (undefined = not given). */
+		asked: StartOptions;
+		/** Options with defaults filled in. */
+		options: ResolvedOptions;
+	}
+
 	/** Whether another batch, or a running agent, is in the way; says so when one is. */
 	function blocked(ctx: ExtensionCommandContext): boolean {
 		if (activeBatch) {
@@ -351,9 +361,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 		ctx: ExtensionCommandContext,
 		saved: BatchState,
 		firstOpen: TaskRecord,
-		tasks: BatchTask[],
-		asked: StartOptions,
-		options: ResolvedOptions,
+		{ tasks, asked, options }: PlanInput,
 	): { state: BatchState; startPoint: StartPoint } | null {
 		if (saved.tasks.length !== tasks.length) {
 			ctx.ui.notify(
@@ -407,9 +415,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 	async function planBatch(
 		ctx: ExtensionCommandContext,
 		listFile: string,
-		tasks: BatchTask[],
-		asked: StartOptions,
-		options: ResolvedOptions,
+		{ tasks, asked, options }: PlanInput,
 	): Promise<{ state: BatchState; startPoint: StartPoint } | null> {
 		const saved = progress.loadProgress(listFile);
 		const firstOpen = saved?.tasks.find((t) => t.status === "pending" || t.status === "running");
@@ -427,7 +433,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			ctx.ui.notify("Cancelled", "info");
 			return null;
 		}
-		if (choice === "Resume from where it stopped") return resumedBatch(ctx, saved, firstOpen, tasks, asked, options);
+		if (choice === "Resume from where it stopped") return resumedBatch(ctx, saved, firstOpen, { tasks, asked, options });
 		progress.backupDoneProgress(listFile);
 		return freshBatch(listFile, tasks, options);
 	}
@@ -463,7 +469,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			return;
 		}
 
-		const plan = await planBatch(ctx, listFile, tasks, asked, options);
+		const plan = await planBatch(ctx, listFile, { tasks, asked, options });
 		if (!plan) return;
 		const { state, startPoint } = plan;
 
@@ -481,7 +487,7 @@ export default function batchRunnerExtension(pi: ExtensionAPI): void {
 			},
 		};
 		const leg: BatchLeg = { ctx: adaptCtx(ctx), send: (content, options) => pi.sendUserMessage(content, options) };
-		await startBatch(deps, leg, state, startPoint, stop);
+		await startBatch({ deps, leg, state, start: startPoint, stop });
 	}
 
 	/**

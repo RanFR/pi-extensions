@@ -41,7 +41,7 @@ export async function openJobsView(ctx: ExtensionCommandContext, host: JobsHost)
 	const runAdd = async () => {
 		overlay?.setHidden(true);
 		try {
-			await runAddFlow(ctx, host.storage, host.scheduler, host.settings, sessionId);
+			await runAddFlow(ctx, host, sessionId);
 		} finally {
 			overlay?.setHidden(false);
 			overlay?.focus();

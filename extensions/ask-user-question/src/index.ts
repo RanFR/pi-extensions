@@ -222,7 +222,8 @@ function addWrapped(lines: string[], text: string, width: number, indent = ""): 
  * Renders the shared frame header: top border, the question text, and an
  * optional muted context paragraph beneath it.
  */
-function frameHeader(lines: string[], theme: Theme, width: number, question: string, context: string | undefined): void {
+function frameHeader(theme: Theme, width: number, question: string, context: string | undefined): string[] {
+	const lines: string[] = [];
 	lines.push(truncateToWidth(theme.fg("accent", "─".repeat(width)), width));
 	addWrapped(lines, theme.fg("text", question), width, " ");
 	if (context) {
@@ -230,6 +231,7 @@ function frameHeader(lines: string[], theme: Theme, width: number, question: str
 		addWrapped(lines, theme.fg("muted", context), width, " ");
 	}
 	lines.push("");
+	return lines;
 }
 
 /**
@@ -325,24 +327,12 @@ function sortAnswers(answers: AskAnswer[]): AskAnswer[] {
 	return [...answers].sort((a, b) => answerSortRank(a) - answerSortRank(b));
 }
 
-/** Assembles the structured `details` payload shared by all tool results. */
-function buildStructuredResult(
-	status: AskUserQuestionStatus,
-	question: string,
-	mode: AskUserQuestionMode,
-	answers: AskAnswer[],
-	context?: string,
-	message?: string,
-): AskUserQuestionResultDetails {
-	return { status, question, context, mode, answers, message };
-}
-
 /**
  * Converts details into the JSON-safe `structuredContent` payload.
  *
  * `JsonValue` forbids `undefined`, so optional fields are omitted instead of
- * set to undefined (which `buildStructuredResult` leaves in place for the
- * `details` copy consumed by renderers).
+ * set to undefined (which the `details` copy consumed by renderers may still
+ * contain).
  */
 function toStructuredContent(details: AskUserQuestionResultDetails): JsonValue {
 	const answers: JsonValue[] = details.answers.map((answer) => {
@@ -371,7 +361,7 @@ function toStructuredContent(details: AskUserQuestionResultDetails): JsonValue {
  */
 function cancelledResult(question: string, mode: AskUserQuestionMode, context?: string) {
 	const message = "User cancelled the question";
-	const details = buildStructuredResult("cancelled", question, mode, [], context, message);
+	const details: AskUserQuestionResultDetails = { status: "cancelled", question, context, mode, answers: [], message };
 	return {
 		content: [{ type: "text" as const, text: message }],
 		details,
@@ -384,7 +374,7 @@ function cancelledResult(question: string, mode: AskUserQuestionMode, context?: 
  * mode (e.g. no interactive TUI); reported as `status: "unavailable"`.
  */
 function unavailableResult(question: string, mode: AskUserQuestionMode, message: string, context?: string) {
-	const details = buildStructuredResult("unavailable", question, mode, [], context, message);
+	const details: AskUserQuestionResultDetails = { status: "unavailable", question, context, mode, answers: [], message };
 	return {
 		content: [{ type: "text" as const, text: message }],
 		details,
@@ -408,7 +398,7 @@ function buildResult(question: string, context: string | undefined, mode: AskUse
 		text = `User selected:\n${answers.map((answer) => `- ${formatAnswerForModel(answer)}`).join("\n")}`;
 	}
 
-	const details = buildStructuredResult("answered", question, mode, answers, context);
+	const details: AskUserQuestionResultDetails = { status: "answered", question, context, mode, answers };
 	return {
 		content: [{ type: "text" as const, text }],
 		details,
@@ -486,6 +476,13 @@ function focusPrefix(theme: Theme, focused: boolean): string {
 	return focused ? theme.fg("accent", "> ") : "  ";
 }
 
+/** What every dialog variant shares: the question text, its optional context paragraph, and the abort signal. */
+interface DialogFrame {
+	question: string;
+	context: string | undefined;
+	signal: AbortSignal | undefined;
+}
+
 /**
  * Shows a list of rows and resolves with what `confirm` or `submitOther` of
  * `mode` finishes with, or with `null` if the dialog was cancelled or aborted.
@@ -494,14 +491,8 @@ function focusPrefix(theme: Theme, focused: boolean): string {
  * "Other" opens the inline editor; Enter there submits what was typed, Esc
  * there goes back to the list.
  */
-function askList<R>(
-	ctx: ExtensionToolContext,
-	question: string,
-	context: string | undefined,
-	items: DisplayOption[],
-	signal: AbortSignal | undefined,
-	mode: ListMode<R>,
-): Promise<R | null> {
+function askList<R>(ctx: ExtensionToolContext, frame: DialogFrame, items: DisplayOption[], mode: ListMode<R>): Promise<R | null> {
+	const { question, context, signal } = frame;
 	return ctx.ui.custom<R | null>((tui, theme, keybindings, done) => {
 		const finish = connectAbortSignal<R | null>(signal, done);
 		let optionIndex = 0;
@@ -579,7 +570,7 @@ function askList<R>(
 				line: (text) => void lines.push(truncateToWidth(text, width)),
 				wrapped: (text, indent) => addWrapped(lines, text, width, indent),
 			};
-			frameHeader(lines, theme, width, question, context);
+			lines.push(...frameHeader(theme, width, question, context));
 			mode.rows(optionIndex, theme, paint);
 			const hintLines: string[] = [];
 			if (editMode) {
@@ -601,15 +592,9 @@ function askList<R>(
  * Keyboard: ↑/↓ (or j/k) navigate, Enter confirms, Esc cancels. Confirming
  * "Other" opens the inline editor; Enter there submits the custom answer.
  */
-function askSingleChoice(
-	ctx: ExtensionToolContext,
-	question: string,
-	context: string | undefined,
-	options: AskOption[],
-	signal: AbortSignal | undefined,
-): Promise<AskAnswer | null> {
+function askSingleChoice(ctx: ExtensionToolContext, frame: DialogFrame, options: AskOption[]): Promise<AskAnswer | null> {
 	const items: DisplayOption[] = [...options.map((option, index) => ({ ...option, id: `option:${index}`, index: index + 1 })), otherItem(options)];
-	return askList<AskAnswer>(ctx, question, context, items, signal, {
+	return askList<AskAnswer>(ctx, frame, items, {
 		confirm: (item) => ({ type: "option", label: item.label, value: item.value, index: item.index! }),
 		otherText: () => "",
 		submitOther: (text, dialog) => dialog.finish({ type: "other", label: text, value: text }),
@@ -635,13 +620,7 @@ function askSingleChoice(
  * when the "Submit" row is focused — and Esc cancels. Submitting requires at
  * least one answer; "Other" opens the inline custom-answer editor.
  */
-function askMultiChoice(
-	ctx: ExtensionToolContext,
-	question: string,
-	context: string | undefined,
-	options: AskOption[],
-	signal: AbortSignal | undefined,
-): Promise<AskAnswer[] | null> {
+function askMultiChoice(ctx: ExtensionToolContext, frame: DialogFrame, options: AskOption[]): Promise<AskAnswer[] | null> {
 	const items: DisplayOption[] = [
 		...options.map((option, index) => ({ ...option, id: `option:${index}`, index: index + 1 })),
 		otherItem(options),
@@ -656,7 +635,7 @@ function askMultiChoice(
 		else selected.set(item.id, { type: "option", label: item.label, value: item.value, index: item.index! });
 	}
 
-	return askList<AskAnswer[]>(ctx, question, context, items, signal, {
+	return askList<AskAnswer[]>(ctx, frame, items, {
 		confirm(item) {
 			// Enter on "Submit" resolves only with at least one answer chosen.
 			if (item.isSubmit) return selected.size > 0 ? sortAnswers([...selected.values()]) : null;
@@ -747,6 +726,7 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 		// former globalThis UI-mutex workaround for the pre-1.4 dialog bug).
 		executionMode: "sequential",
 
+		// biome-ignore lint/complexity/useMaxParams: pi's tool execute() signature is fixed by the API.
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const options = normalizeOptions(params.options);
 			const context = params.details?.trim() || undefined;
@@ -779,14 +759,14 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 			}
 
 			if (mode === "single-select") {
-				const answer = await askSingleChoice(ctx, params.question, context, options, signal);
+				const answer = await askSingleChoice(ctx, { question: params.question, context, signal }, options);
 				if (!answer) {
 					return cancelledResult(params.question, mode, context);
 				}
 				return buildResult(params.question, context, mode, [answer]);
 			}
 
-			const answers = await askMultiChoice(ctx, params.question, context, options, signal);
+			const answers = await askMultiChoice(ctx, { question: params.question, context, signal }, options);
 			if (!answers) {
 				return cancelledResult(params.question, mode, context);
 			}

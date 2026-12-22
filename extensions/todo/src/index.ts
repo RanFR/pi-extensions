@@ -223,6 +223,7 @@ export default function (pi: ExtensionAPI) {
 		parameters: TodoParams,
 
 		// biome-ignore lint/suspicious/useAwait: pi's API takes a promise here, and there is nothing to await.
+		// biome-ignore lint/complexity/useMaxParams: pi's tool execute() signature is fixed by the API.
 		async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
 			switch (params.action) {
 				case "list":

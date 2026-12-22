@@ -66,6 +66,18 @@ function outcomeOf(response: AssistantMessage): TitleOutcome {
 	return { ok: true, title, usage: response.usage, provider: response.provider, model: response.model };
 }
 
+/** One name request: the model to ask, what it is asked, the abort signal and the timeout. */
+export interface TitleCall {
+	/** The model the name is asked of. */
+	model: Model<Api>;
+	/** The transcript summary the name is asked for. */
+	request: NamingRequest;
+	/** Aborts the call as soon as the caller gives up. */
+	signal: AbortSignal;
+	/** Hard deadline of the call. */
+	timeoutMs?: number;
+}
+
 /**
  * Asks `model` for a name.
  *
@@ -73,13 +85,7 @@ function outcomeOf(response: AssistantMessage): TitleOutcome {
  * even where a provider keeps a cancelled request open. It never rejects: a model that
  * failed, was refused, timed out or answered without a usable name is reported in the outcome.
  */
-export async function requestTitle(
-	source: TitleSource,
-	model: Model<Api>,
-	request: NamingRequest,
-	signal: AbortSignal,
-	timeoutMs = CALL_TIMEOUT_MS,
-): Promise<TitleOutcome> {
+export async function requestTitle(source: TitleSource, { model, request, signal, timeoutMs = CALL_TIMEOUT_MS }: TitleCall): Promise<TitleOutcome> {
 	const deadline = AbortSignal.timeout(timeoutMs);
 	const combined = AbortSignal.any([signal, deadline]);
 	// A signal that is aborted already does not fire the event, so it is checked here as well.

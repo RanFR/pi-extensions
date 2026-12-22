@@ -186,7 +186,9 @@ export default function sessionNameExtension(pi: ExtensionAPI): void {
 		const registry = ctx.modelRegistry;
 		const request = buildNamingRequest(prompts);
 		const outcome = await tracked(false, (signal) =>
-			underLoader(ctx, (loaderSignal) => requestTitle(registry, target.model, request, AbortSignal.any([signal, loaderSignal]))),
+			underLoader(ctx, (loaderSignal) =>
+				requestTitle(registry, { model: target.model, request, signal: AbortSignal.any([signal, loaderSignal]) }),
+			),
 		);
 		// The session ended while the loader was up: its runtime is gone, and there is nothing to tell.
 		if (gone) return;
@@ -228,7 +230,7 @@ export default function sessionNameExtension(pi: ExtensionAPI): void {
 		// for the name to be set, not only for the model to answer.
 		void tracked(true, async (signal) => {
 			await pause(HEAD_START_MS, AbortSignal.any([signal, rush.signal]));
-			const outcome = await requestTitle(ctx.modelRegistry, target.model, buildNamingRequest([prompt]), signal);
+			const outcome = await requestTitle(ctx.modelRegistry, { model: target.model, request: buildNamingRequest([prompt]), signal });
 			if (gone) return outcome;
 			if (outcome.ok) applyName(ctx, outcome, false);
 			// A timeout is not reported: the session stays unnamed, as it was before, and a model

@@ -85,6 +85,61 @@ interface Harness {
 	makeSession: (depth: number, sessionFile?: string) => FakeSession;
 }
 
+/** Send result for "noshow": accepted, but the run never starts (watchdog food). */
+function sendNoshow(session: FakeSession): void | Promise<void> {
+	return session.returnsPromise ? new Promise<void>(() => {}) : undefined;
+}
+
+/**
+ * "silent": the run happens normally (branch advances, idle flips, send promise
+ * resolves) but agent_settled is never published on the bus (models a broken
+ * event bridge after /reload).
+ */
+function sendSilent(session: FakeSession): void | Promise<void> {
+	session.idle = false;
+	const p = new Promise<void>((resolve) => {
+		session.resolvers.push(() => resolve());
+	});
+	setTimeout(() => {
+		session.branch.push({
+			type: "message",
+			message: { role: "assistant", stopReason: "stop", errorMessage: undefined },
+		});
+		session.idle = true;
+		for (const r of session.resolvers.splice(0)) r();
+	}, 0);
+	return session.returnsPromise ? p : undefined;
+}
+
+/** "reject": the send promise rejects outright (sendUserMessage failure path). */
+function sendReject(session: FakeSession): void | Promise<void> {
+	return session.returnsPromise ? Promise.reject(new Error("send boom")) : undefined;
+}
+
+/** The normal path: idle flips, the send promise resolves on settle, `settle(outcome)` runs on a macrotask. */
+function sendRun(settle: (outcome: Outcome) => void, session: FakeSession, outcome: Outcome): void | Promise<void> {
+	session.idle = false;
+	const p = new Promise<void>((resolve) => {
+		session.resolvers.push(() => resolve());
+	});
+	setTimeout(() => settle(outcome), 0);
+	return session.returnsPromise ? p : undefined;
+}
+
+/** Dispatches one queued outcome to its fake-send behavior. */
+function sendWithOutcome(settle: (outcome: Outcome) => void, session: FakeSession, outcome: Outcome): void | Promise<void> {
+	switch (outcome) {
+		case "noshow":
+			return sendNoshow(session);
+		case "silent":
+			return sendSilent(session);
+		case "reject":
+			return sendReject(session);
+		default:
+			return sendRun(settle, session, outcome);
+	}
+}
+
 function makeHarness(opts?: {
 	outcomes?: Outcome[];
 	selectResponses?: string[];
@@ -224,38 +279,7 @@ function makeHarness(opts?: {
 				session.sends.push(content);
 				harness.onSend?.(session, content);
 				const outcome = harness.outcomes.length > 0 ? harness.outcomes.shift()! : "ok";
-				if (outcome === "noshow") {
-					// Send accepted but the run never starts: stay idle.
-					return session.returnsPromise ? new Promise<void>(() => {}) : undefined;
-				}
-				if (outcome === "silent") {
-					// The run happens normally (branch advances, idle flips, send
-					// promise resolves) but agent_settled is never published on the
-					// bus (models a broken event bridge after /reload).
-					session.idle = false;
-					const p = new Promise<void>((resolve) => {
-						session.resolvers.push(() => resolve());
-					});
-					setTimeout(() => {
-						session.branch.push({
-							type: "message",
-							message: { role: "assistant", stopReason: "stop", errorMessage: undefined },
-						});
-						session.idle = true;
-						for (const r of session.resolvers.splice(0)) r();
-					}, 0);
-					return session.returnsPromise ? p : undefined;
-				}
-				if (outcome === "reject") {
-					// Send promise rejects outright (ReplacedSessionContext.sendUserMessage failure path).
-					return session.returnsPromise ? Promise.reject(new Error("send boom")) : undefined;
-				}
-				session.idle = false;
-				const p = new Promise<void>((resolve) => {
-					session.resolvers.push(() => resolve());
-				});
-				setTimeout(() => settle(outcome), 0);
-				return session.returnsPromise ? p : undefined;
+				return sendWithOutcome(settle, session, outcome);
 			},
 		};
 
@@ -311,7 +335,7 @@ function makeDeps(h: Harness): EngineDeps {
 }
 
 async function run(h: Harness, state: BatchState, start: StartPoint = { kind: "direct", index: 0 }): Promise<void> {
-	await startBatch(makeDeps(h), h.root.leg, state, start, h.stop);
+	await startBatch({ deps: makeDeps(h), leg: h.root.leg, state, start, stop: h.stop });
 }
 
 afterEach(() => {

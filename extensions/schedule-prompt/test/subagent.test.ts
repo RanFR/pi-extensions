@@ -270,7 +270,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			extensions: true,
 		});
 
@@ -293,7 +293,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			skills: true,
 		});
 
@@ -316,7 +316,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			extensions: true,
 			skills: true,
 		});
@@ -340,7 +340,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			extensions: ["telegram"],
 		});
 
@@ -367,7 +367,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			skills: ["git"],
 		});
 
@@ -390,7 +390,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			skills: [],
 		});
 
@@ -407,7 +407,7 @@ describe("runSubagentOnce", () => {
 		const fakeSession = makeFakeSession();
 		mockCreateAgentSession.mockResolvedValue(sessionResult(fakeSession));
 
-		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, undefined, {
+		const result = await runSubagentOnce(makeCtx(), "test prompt", MODELS[0]!.id, {
 			extensions: [],
 		});
 
@@ -578,7 +578,7 @@ describe("runSubagentOnce — session hygiene", () => {
 		const controller = new AbortController();
 		controller.abort();
 
-		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, controller.signal);
+		const result = await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, { signal: controller.signal });
 
 		expect(result.ok).toBe(false);
 		expect(mockCreateAgentSession).not.toHaveBeenCalled();
@@ -620,7 +620,7 @@ describe("runSubagentOnce — extension list hygiene", () => {
 	it("extensions:true — never loads this extension into its own subagent, keeps the rest", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, undefined, { extensions: true });
+		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, { extensions: true });
 
 		const { extensionsOverride } = firstLoaderOptions();
 		expect(typeof extensionsOverride).toBe("function");
@@ -640,7 +640,7 @@ describe("runSubagentOnce — extension list hygiene", () => {
 	it("extensions:[names] — keeps only the named ones, minus this extension", async () => {
 		mockCreateAgentSession.mockResolvedValue(sessionResult(hygieneSession()));
 
-		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, undefined, {
+		await runSubagentOnce(hygieneCtx(), "p", MODELS[0]!.id, {
 			extensions: ["schedule-prompt"],
 		});
 

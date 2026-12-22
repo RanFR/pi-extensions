@@ -5,7 +5,8 @@
  * module aliases, and driven inside a real `AgentSession` of the
  * `@earendil-works/pi-coding-agent` installed in node_modules. `ctx.navigateTree` is bound the
  * way interactive mode binds it, so the real tree navigation runs. A local OpenAI-compatible
- * server stands in for the model, so the test is offline and needs no credentials.
+ * server stands in for the model, and the provider keys of the environment are set aside, so
+ * the test is offline and needs no credentials.
  *
  * This is the test that fails first when a new pi release changes something the extension
  * relies on: that navigating to the root takes the conversation out of the context and the
@@ -49,6 +50,13 @@ type AgentMessage = AgentSession["messages"][number];
 type ThinkingLevel = AgentSession["thinkingLevel"];
 /** The level every session here starts with. pi's default is another one, so a reopened session only has it when the branch records it. */
 const LEVEL: ThinkingLevel = "high";
+/**
+ * A provider credential in the environment, by the names pi-ai reads: `<PROVIDER>_API_KEY` for the
+ * most part, the few that are spelled otherwise, and the AWS and Google variables that stand for a
+ * cloud account. A credential kept in a file is not named here; the check below says when one is found.
+ */
+const CREDENTIAL_ENV =
+	/_(?:API_KEY|AUTH_TOKEN|OAUTH_TOKEN)$|^(?:COPILOT_GITHUB_TOKEN|HF_TOKEN|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|GOOGLE_APPLICATION_CREDENTIALS)$/;
 
 /** One request to the fake model. */
 type Request = { model?: string; messages: Array<{ role: string; content: unknown }>; tools?: unknown[] };
@@ -105,6 +113,8 @@ describe("pi host integration", () => {
 	let requests: Request[];
 	/** The PATH this process started with, put back when the tests are over. */
 	let originalPath: string | undefined;
+	/** The provider credentials the environment held, put back when the tests are over. */
+	const savedCredentials: Record<string, string | undefined> = {};
 	/** While set, the model answers nothing until `release()`; /clear then meets a response in progress. */
 	let holding: { release: () => void; held: http.ServerResponse[]; aborted: number } | undefined;
 	const uiCalls: Array<{ message: string; type?: string }> = [];
@@ -271,6 +281,14 @@ describe("pi host integration", () => {
 		const emptyBin = join(root, "empty-bin");
 		mkdirSync(emptyBin);
 		process.env.PATH = emptyBin;
+		// Nor the credentials of whoever runs it. A session that names no model, as the one a purge leaves
+		// behind, takes the first model pi finds a key for: with a key of another provider in the air that
+		// is its model, and the prompt that follows would reach that provider for real.
+		for (const name of Object.keys(process.env)) {
+			if (!CREDENTIAL_ENV.test(name)) continue;
+			savedCredentials[name] = process.env[name];
+			delete process.env[name];
+		}
 		requests = [];
 
 		const chunk = (delta: unknown, finish: string | null) => ({
@@ -338,6 +356,10 @@ describe("pi host integration", () => {
 		// Which providers are signed in is a snapshot, taken by a refresh; pi takes one at startup.
 		await modelRuntime.refresh();
 		expect(modelRuntime.hasConfiguredAuth(PROVIDER)).toBe(true);
+		// Only the fake provider may be signed in, whatever else the machine holds: a credential pi reads
+		// from a file names itself here, before any test can reach it.
+		const signedIn = modelRuntime.getProviders().filter((provider) => modelRuntime.hasConfiguredAuth(provider.id));
+		expect(signedIn.map((provider) => provider.id)).toEqual([PROVIDER]);
 	}, 30_000);
 
 	afterAll(() => {
@@ -351,6 +373,9 @@ describe("pi host integration", () => {
 		server?.close();
 		server?.closeAllConnections?.();
 		if (originalPath !== undefined) process.env.PATH = originalPath;
+		for (const [name, value] of Object.entries(savedCredentials)) {
+			if (value !== undefined) process.env[name] = value;
+		}
 		if (root) rmSync(root, { recursive: true, force: true });
 	});
 

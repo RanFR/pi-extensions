@@ -55,7 +55,7 @@ describe("CronWidget — render", () => {
 		const pi = makePi();
 		const ctx = makeCtx();
 
-		const widget = new CronWidget(storage, scheduler as any, pi, () => true, "test-session");
+		const widget = new CronWidget({ storage, scheduler: scheduler as any, pi, isVisible: () => true, sessionId: "test-session" });
 		widget.show(ctx);
 
 		expect(ctx.ui.setWidget).toHaveBeenCalledTimes(1);
@@ -88,7 +88,7 @@ describe("CronWidget — render", () => {
 		const pi = makePi();
 		const ctx = makeCtx();
 
-		const widget = new CronWidget(storage, scheduler as any, pi, () => true, "test-session");
+		const widget = new CronWidget({ storage, scheduler: scheduler as any, pi, isVisible: () => true, sessionId: "test-session" });
 		widget.show(ctx);
 
 		const widgetFactory = ctx.ui.setWidget.mock.calls[0][1];
@@ -110,7 +110,7 @@ describe("CronWidget — render", () => {
 		const pi = makePi();
 		const ctx = makeCtx();
 
-		const widget = new CronWidget(storage, scheduler as any, pi, () => true, "test-session");
+		const widget = new CronWidget({ storage, scheduler: scheduler as any, pi, isVisible: () => true, sessionId: "test-session" });
 		widget.show(ctx);
 		const callsAfterShow = spy.mock.calls.length;
 

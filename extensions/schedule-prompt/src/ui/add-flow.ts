@@ -26,13 +26,16 @@ const JOB_TYPES: ReadonlyArray<{ type: CronJobType; label: string; hint: string 
 const SCOPE_SESSION = "Bind to this session — only this pi fires it";
 const SCOPE_SHARED = "Shared — every pi in this cwd fires it (accepts duplicate fires)";
 
-export async function runAddFlow(
-	ctx: ExtensionCommandContext,
-	storage: CronStorage,
-	scheduler: CronScheduler,
-	settings: ScheduleSettings,
-	mySessionId: string | undefined,
-): Promise<void> {
+/** What the add flow works on: the job store, the scheduler and the settings (structural twin of JobsHost). */
+interface AddFlowHost {
+	storage: CronStorage;
+	scheduler: CronScheduler;
+	/** The settings the add flow reads (where a new job is bound by default). */
+	settings: ScheduleSettings;
+}
+
+export async function runAddFlow(ctx: ExtensionCommandContext, host: AddFlowHost, sessionId: string | undefined): Promise<void> {
+	const { storage, scheduler, settings } = host;
 	const name = await ctx.ui.input("Job Name", "Enter a name for this scheduled prompt");
 	if (!name) return;
 
@@ -83,7 +86,7 @@ export async function runAddFlow(
 	const defaultIsSession = (settings.defaultJobScope ?? "session") === "session";
 	const scopeChoice = await ctx.ui.select("Scope", defaultIsSession ? [SCOPE_SESSION, SCOPE_SHARED] : [SCOPE_SHARED, SCOPE_SESSION]);
 	if (!scopeChoice) return;
-	const session = scopeChoice === SCOPE_SESSION ? mySessionId : undefined;
+	const session = scopeChoice === SCOPE_SESSION ? sessionId : undefined;
 
 	const human = CronScheduler.describeSchedule(jobType, schedule);
 	const scopeLabel = session ? "session-bound" : "shared (any pi here)";

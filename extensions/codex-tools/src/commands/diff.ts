@@ -41,22 +41,22 @@ class DiffViewer {
 	private readonly rows: string[];
 	private readonly viewportRows: number;
 
-	constructor(
-		theme: Theme,
-		keybindings: KeybindingsManager,
-		done: () => void,
-		requestRender: () => void,
-		title: string,
-		rows: string[],
-		viewportRows: number,
-	) {
-		this.theme = theme;
-		this.keybindings = keybindings;
-		this.done = done;
-		this.requestRender = requestRender;
-		this.title = title;
-		this.rows = rows;
-		this.viewportRows = viewportRows;
+	constructor(view: {
+		theme: Theme;
+		keybindings: KeybindingsManager;
+		done: () => void;
+		requestRender: () => void;
+		title: string;
+		rows: string[];
+		viewportRows: number;
+	}) {
+		this.theme = view.theme;
+		this.keybindings = view.keybindings;
+		this.done = view.done;
+		this.requestRender = view.requestRender;
+		this.title = view.title;
+		this.rows = view.rows;
+		this.viewportRows = view.viewportRows;
 	}
 
 	/** Handles a key press, scrolling the viewport or closing the viewer. */
@@ -137,15 +137,15 @@ async function showDiffViewer(diff: string, ctx: ExtensionCommandContext): Promi
 	await ctx.ui.custom((tui, theme, keybindings, done) => {
 		const rows = diff.split("\n");
 		const viewportRows = Math.max(3, tui.terminal.rows - 5);
-		return new DiffViewer(
+		return new DiffViewer({
 			theme,
 			keybindings,
-			() => done(undefined),
-			() => tui.requestRender(),
-			"D I F F",
+			done: () => done(undefined),
+			requestRender: () => tui.requestRender(),
+			title: "D I F F",
 			rows,
 			viewportRows,
-		);
+		});
 	});
 }
 

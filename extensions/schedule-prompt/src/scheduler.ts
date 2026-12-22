@@ -573,7 +573,8 @@ export class CronScheduler {
 			try {
 				let result: SubagentResult;
 				try {
-					result = await runSubagentOnce(this.ctx, job.prompt, model, controller.signal, {
+					result = await runSubagentOnce(this.ctx, job.prompt, model, {
+						signal: controller.signal,
 						extensions: job.extensions,
 						skills: job.skills,
 					});

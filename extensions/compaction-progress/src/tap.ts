@@ -48,6 +48,13 @@ interface Counted {
 	text: number;
 }
 
+/** The request a pump watches: which model it feeds, its abort signal, and where reports go. */
+interface Pumped {
+	model: Model<Api>;
+	signal: AbortSignal | undefined;
+	sink: StreamSink;
+}
+
 /**
  * `base`, watched: each request goes to `base` as it is, and what comes back is reported to
  * `sink` on its way to the caller.
@@ -58,32 +65,26 @@ export function tapStream(base: ProviderStream, sink: StreamSink): ProviderStrea
 		const outer = createAssistantMessageEventStream();
 		sink.request(++requests);
 		// Not awaited: the caller consumes the outer stream while this fills it.
-		void pump(() => base(model, context, options), outer, model, options?.signal, sink);
+		void pump(() => base(model, context, options), outer, { model, signal: options?.signal, sink });
 		return outer;
 	};
 }
 
-async function pump(
-	open: () => AssistantMessageEventStream,
-	outer: AssistantMessageEventStream,
-	model: Model<Api>,
-	signal: AbortSignal | undefined,
-	sink: StreamSink,
-): Promise<void> {
+async function pump(open: () => AssistantMessageEventStream, outer: AssistantMessageEventStream, req: Pumped): Promise<void> {
 	const counted = new Map<number, Counted>();
 	let terminal = false;
 	try {
 		for await (const event of open()) {
 			if (event.type === "done" || event.type === "error") terminal = true;
-			count(event, counted, sink);
+			count(event, counted, req.sink);
 			outer.push(event);
 		}
 	} catch (error) {
 		if (terminal) return;
-		broken(outer, model, signal, sink, error instanceof Error ? error.message : String(error));
+		broken(outer, req, error instanceof Error ? error.message : String(error));
 		return;
 	}
-	if (!terminal) broken(outer, model, signal, sink, NO_FINAL_EVENT);
+	if (!terminal) broken(outer, req, NO_FINAL_EVENT);
 }
 
 /**
@@ -108,7 +109,8 @@ function count(event: AssistantMessageEvent, counted: Map<number, Counted>, sink
 }
 
 /** Passes on the error the caller is waiting for in place of the final event that did not come. */
-function broken(outer: AssistantMessageEventStream, model: Model<Api>, signal: AbortSignal | undefined, sink: StreamSink, reason: string): void {
+function broken(outer: AssistantMessageEventStream, req: Pumped, reason: string): void {
+	const { model, signal, sink } = req;
 	const aborted = signal?.aborted === true;
 	sink.broken(reason);
 	outer.push({

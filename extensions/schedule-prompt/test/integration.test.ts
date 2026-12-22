@@ -209,7 +209,13 @@ describe("pi host integration", () => {
 				chunk({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(args) } }] }, null),
 				chunk({}, "tool_calls"),
 			]);
-		const add = (name: string, schedule: string, type: string, prompt: string, extra: Record<string, unknown> = {}) => ({
+		const add = ({
+			name,
+			schedule,
+			type,
+			prompt,
+			...extra
+		}: { name: string; schedule: string; type: string; prompt: string } & Record<string, unknown>) => ({
 			action: "add",
 			name,
 			schedule,
@@ -217,43 +223,73 @@ describe("pi host integration", () => {
 			prompt,
 			...extra,
 		});
+		/** A subagent run whose model call fails for good: a 400 is not retried. */
+		const failWith400 = (res: http.ServerResponse) => {
+			res.writeHead(400, { "content-type": "application/json" });
+			res.end(JSON.stringify({ error: { message: "context_length_exceeded: prompt is too long", type: "invalid_request_error" } }));
+		};
+		/** Scripted model replies, matched against the last message's text in order. */
+		const scripted: Array<{ match: string; reply: (res: http.ServerResponse) => void }> = [
+			{ match: "Say OK", reply: (res) => say(res, "OK") },
+			// Busy-session scenario: a slow reply holds the run while three jobs fire
+			// into it (see the test below).
+			{ match: "SLOW PROMPT", reply: (res) => say(res, "SLOW DONE", 5000) },
+			{ match: "FIRST PROMPT", reply: (res) => say(res, "first") },
+			{
+				match: "RECURSE HERE",
+				reply: (res) => call(res, "call_loop", add({ name: "loop", schedule: "+1h", type: "once", prompt: "RECURSE HERE" })),
+			},
+			{
+				match: "add busy trio",
+				reply: (res) =>
+					calls(res, [
+						["call_busy_sub", add({ name: "busy-sub", schedule: "+2s", type: "once", prompt: "subagent ping", model: "fake-1" })],
+						["call_busy_first", add({ name: "busy-first", schedule: "+2s", type: "once", prompt: "FIRST PROMPT" })],
+						["call_busy_second", add({ name: "busy-second", schedule: "+2s", type: "once", prompt: "RECURSE HERE" })],
+					]),
+			},
+			{
+				match: "add inline",
+				reply: (res) => call(res, "call_inline", add({ name: "inline-once", schedule: "+1s", type: "once", prompt: "Say OK" })),
+			},
+			{
+				match: "add subagent",
+				reply: (res) =>
+					call(
+						res,
+						"call_sub",
+						add({ name: "sub-once", schedule: "+1s", type: "once", prompt: "subagent ping", model: "fake-1", extensions: true }),
+					),
+			},
+			{
+				match: "add failing subagent",
+				reply: (res) =>
+					call(res, "call_fail", add({ name: "sub-fail", schedule: "+1s", type: "once", prompt: "FAIL PROMPT", model: "fake-1" })),
+			},
+			{
+				match: "add after fire",
+				reply: (res) => call(res, "call_after", add({ name: "after-fire", schedule: "+1s", type: "once", prompt: "Say OK" })),
+			},
+		];
+		/** What the fake provider answers for the conversation's last message. */
+		const respond = (res: http.ServerResponse, payload: Request) => {
+			const last = payload.messages.at(-1);
+			const text = JSON.stringify(last?.content ?? "");
+			if (last?.role === "tool") return say(res, "scheduled");
+			if (last?.role === "user" && text.includes("ping")) return say(res, "SUBAGENT_RESULT");
+			if (last?.role === "user" && text.includes("FAIL PROMPT")) return failWith400(res);
+			const script = scripted.find((entry) => text.includes(entry.match));
+			if (script) return script.reply(res);
+			return say(res, "generic");
+		};
 
 		server = http.createServer((req, res) => {
 			let body = "";
 			req.on("data", (part) => (body += part));
 			req.on("end", () => {
-				const payload = JSON.parse(body || "{}");
-				requests.push(payload as Request);
-				const messages = payload.messages ?? [];
-				const last = messages.at(-1);
-				const text = JSON.stringify(last?.content ?? "");
-				if (last?.role === "tool") return say(res, "scheduled");
-				if (last?.role === "user" && text.includes("ping")) return say(res, "SUBAGENT_RESULT");
-				// A subagent run whose model call fails for good: a 400 is not retried.
-				if (last?.role === "user" && text.includes("FAIL PROMPT")) {
-					res.writeHead(400, { "content-type": "application/json" });
-					res.end(JSON.stringify({ error: { message: "context_length_exceeded: prompt is too long", type: "invalid_request_error" } }));
-					return;
-				}
-				if (text.includes("Say OK")) return say(res, "OK");
-				// Busy-session scenario: a slow reply holds the run while three jobs fire
-				// into it (see the test below).
-				if (text.includes("SLOW PROMPT")) return say(res, "SLOW DONE", 5000);
-				if (text.includes("FIRST PROMPT")) return say(res, "first");
-				if (text.includes("RECURSE HERE")) return call(res, "call_loop", add("loop", "+1h", "once", "RECURSE HERE"));
-				if (text.includes("add busy trio"))
-					return calls(res, [
-						["call_busy_sub", add("busy-sub", "+2s", "once", "subagent ping", { model: "fake-1" })],
-						["call_busy_first", add("busy-first", "+2s", "once", "FIRST PROMPT")],
-						["call_busy_second", add("busy-second", "+2s", "once", "RECURSE HERE")],
-					]);
-				if (text.includes("add inline")) return call(res, "call_inline", add("inline-once", "+1s", "once", "Say OK"));
-				if (text.includes("add subagent"))
-					return call(res, "call_sub", add("sub-once", "+1s", "once", "subagent ping", { model: "fake-1", extensions: true }));
-				if (text.includes("add failing subagent"))
-					return call(res, "call_fail", add("sub-fail", "+1s", "once", "FAIL PROMPT", { model: "fake-1" }));
-				if (text.includes("add after fire")) return call(res, "call_after", add("after-fire", "+1s", "once", "Say OK"));
-				return say(res, "generic");
+				const payload = JSON.parse(body || "{}") as Request;
+				requests.push(payload);
+				respond(res, payload);
 			});
 		});
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

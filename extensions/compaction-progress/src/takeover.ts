@@ -159,6 +159,6 @@ function sinkFor(progress: Progress): StreamSink {
 /** What pi's retry loop tells the TUI, the footer hears here: a request failed and will be made again. */
 function retryCallbacksFor(progress: Progress): RetryCallbacks {
 	return {
-		onRetryScheduled: (attempt, maxAttempts, delayMs, errorMessage) => progress.retry(attempt, maxAttempts, delayMs, errorMessage),
+		onRetryScheduled: (attempt, maxAttempts, delayMs, errorMessage) => progress.retry({ attempt, maxAttempts, delayMs, reason: errorMessage }),
 	};
 }

@@ -87,7 +87,7 @@ export default function (pi: ExtensionAPI) {
 		settings = loadSettings(ctx.cwd, (message) => ctx.ui.notify(message, "warning"));
 		storage = new CronStorage(ctx.cwd, (message) => ctx.ui.notify(message, "error"));
 		scheduler = new CronScheduler(storage, pi, ctx);
-		widget = new CronWidget(storage, scheduler, pi, isWidgetVisible, ctx.sessionManager.getSessionId());
+		widget = new CronWidget({ storage, scheduler, pi, isVisible: isWidgetVisible, sessionId: ctx.sessionManager.getSessionId() });
 
 		scheduler.start();
 		schedulingActive = true;

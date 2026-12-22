@@ -1,6 +1,6 @@
 # pi-extensions
 
-自用的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.10.0**。
+自用的 [pi coding agent](https://github.com/earendil-works/pi) 扩展合集：在一个仓库里开发、检查，并用一条命令打成可带进无网环境的离线包。目标版本 **pi 1.11.0**。
 
 ## 扩展一览
 
@@ -62,8 +62,8 @@
 
 ## 环境要求
 
-- Node.js ≥ 22.19.0（与 pi 1.10 一致）、npm
-- 本机安装 pi（`pi --version` 为 1.10.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
+- Node.js ≥ 22.19.0（与 pi 1.11 一致）、npm
+- 本机安装 pi（`pi --version` 为 1.11.0）。`npm run pack` 默认用 `~/.pi/agent/install/releases/<version>/` 下**已安装的 pi** 做最终验证，和离线机实际运行的运行时一致；没有安装时退回到 `node_modules` 里的 npm 包，或用 `--pi <dir>` 指定。
 
 ## 开发
 
@@ -97,7 +97,7 @@ CI（`.github/workflows/ci.yml`）在 Linux / Windows / macOS × Node 22 / 24 / 
 npm run check && npm run pack
 ```
 
-产物在 `dist/`：`pi-extensions-<版本>.tar.gz`（Windows 11 自带的 `tar` 可直接解压）、同内容的 `.zip`（装了 `zip` 时）、各自的 `.sha256`、`manifest.json`（记录验证所用的 pi 版本）。包内是 8 个扩展目录 + `INSTALL.md` + `LICENSE` + `THIRD_PARTY_LICENSES.md` + `manifest.json`，解压到 `%USERPROFILE%\.pi\agent\extensions\` 即完成安装，不需要 npm、网络或改 `settings.json`。完整的 Windows 11 / Linux / macOS 步骤、旧布局清理与排错见包内 `INSTALL.md`。
+产物在 `dist/`：`pi-extensions-<版本>.tar.gz`（Windows 11 自带的 `tar` 可直接解压）、同内容的 `.zip`（装了 `zip` 时）、各自的 `.sha256`、`manifest.json`（记录验证所用的 pi 版本）。包内是 13 个扩展目录 + `INSTALL.md` + `LICENSE` + `THIRD_PARTY_LICENSES.md` + `manifest.json`，解压到 `%USERPROFILE%\.pi\agent\extensions\` 即完成安装，不需要 npm、网络或改 `settings.json`。完整的 Windows 11 / Linux / macOS 步骤、旧布局清理与排错见包内 `INSTALL.md`。
 
 `npm run pack` 在打包前做的事，任何一项失败都不会产出包：
 
@@ -111,7 +111,7 @@ npm run check && npm run pack
 ## 跟进 pi 新版本
 
 1. 把根 `package.json` 里的 `@earendil-works/pi-coding-agent` 改成新的精确版本，`npm install`。
-2. 根 `package.json` 的 `overrides` 把 pi 依赖的 `minimatch` 钉在 `11.0.12`：pi 1.10.0 精确依赖 `minimatch@11.0.9`，而 11.0.9 命中三条低危通告（GHSA-3924-r96c-gp9w、GHSA-2mvf-44v5-7m6v、GHSA-49wm-jrhm-7jr8，都是匹配器缓存的键碰撞，修复分别在 11.0.10 / 11.0.11 / 11.0.12）。pi 自己的依赖升到 `>= 11.0.12` 那天（看 `node_modules/@earendil-works/pi-coding-agent/package.json`）就删掉这条 override，并 `npm install` 让 lockfile 跟着变。
+2. 根 `package.json` 的 `overrides` 把 pi 依赖的 `semver` 钉在 `7.8.6`：pi 1.11.0 精确依赖 `semver@7.8.5`，而 7.8.5 命中一条中危通告（GHSA-rfgr-cjwv-66j6，范围解析里的正则拒绝服务，修复在 7.8.6）。pi 自己的依赖升到 `>= 7.8.6` 那天（看 `node_modules/@earendil-works/pi-coding-agent/package.json`）就删掉这条 override，并 `npm install` 让 lockfile 跟着变。
 3. 本机 `pi update` 到同一版本（`npm run pack` 默认用它做最终验证）。
 4. `npm run check`：类型错误和 `integration.test.ts` 会最先暴露 API 变化；按 pi 的 `CHANGELOG.md` 里 Breaking Changes 修。
 5. 顺手核对 `scripts/verify-bundle.mjs` 里的 `PI_BUILT_IN_COMMANDS`（pi 内置斜杠命令列表，来自 pi 源码 `packages/coding-agent/src/core/slash-commands.ts`），避免扩展命令遮蔽新内置命令。

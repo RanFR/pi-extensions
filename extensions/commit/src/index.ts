@@ -159,20 +159,22 @@ function showProposal(ctx: ExtensionCommandContext, files: readonly FileChange[]
 	});
 }
 
+/** What one review round shows and works with: the staged change, the generation input, and the message to start from. */
+interface Review {
+	files: readonly FileChange[];
+	skipped: readonly string[];
+	input: CommitInput;
+	turn: Turn;
+	initial: string;
+}
+
 /**
  * The review loop: commit as is, edit by hand, rewrite from feedback, or
  * cancel. Each round shows the current message.
  *
  * @returns The message the user approved, or undefined when they cancelled.
  */
-async function reviewMessage(
-	ctx: ExtensionCommandContext,
-	files: readonly FileChange[],
-	skipped: readonly string[],
-	input: CommitInput,
-	turn: Turn,
-	initial: string,
-): Promise<string | undefined> {
+async function reviewMessage(ctx: ExtensionCommandContext, { files, skipped, input, turn, initial }: Review): Promise<string | undefined> {
 	let message = initial;
 	const show = () => showProposal(ctx, files, skipped, message);
 	show();
@@ -250,7 +252,7 @@ async function runCommit(
 
 		let message = await generateMessage(ctx, input, turn);
 		if (review) {
-			const approved = await reviewMessage(ctx, files, skipped, input, turn, message);
+			const approved = await reviewMessage(ctx, { files, skipped, input, turn, initial: message });
 			if (approved === undefined) return;
 			message = approved;
 		}

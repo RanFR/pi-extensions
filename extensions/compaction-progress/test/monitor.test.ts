@@ -104,7 +104,7 @@ describe("CompactionMonitor: detailed mode", () => {
 
 	it("counts a request that is made again after a retry", () => {
 		const monitor = started();
-		monitor.retry(1, 3, 4 * SECOND, "Summarization failed: 503", 10 * SECOND);
+		monitor.retry({ attempt: 1, maxAttempts: 3, delayMs: 4 * SECOND, reason: "Summarization failed: 503" }, 10 * SECOND);
 		expect(monitor.line(11 * SECOND)).toBe("compaction 11s · auto · retry 1/3 in 3s · Summarization failed: 503");
 		expect(monitor.line(14 * SECOND)).toBe("compaction 14s · auto · retry 1/3 in 1s · Summarization failed: 503");
 		monitor.requestStarted(2, 14 * SECOND);
@@ -115,7 +115,10 @@ describe("CompactionMonitor: detailed mode", () => {
 
 	it("keeps the retry's first line and cuts it to what the footer has room for", () => {
 		const monitor = started();
-		monitor.retry(2, 3, SECOND, "Summarization failed: 503\n    at some place\n    at another", SECOND);
+		monitor.retry(
+			{ attempt: 2, maxAttempts: 3, delayMs: SECOND, reason: "Summarization failed: 503\n    at some place\n    at another" },
+			SECOND,
+		);
 		expect(monitor.line(1_500)).toBe("compaction 1s · auto · retry 2/3 in 1s · Summarization failed: 503");
 	});
 });
@@ -152,7 +155,7 @@ describe("CompactionMonitor: how it ends", () => {
 		monitor.finish({ outcome: "cancelled" }, 121 * SECOND);
 		monitor.requestStarted(2, 130 * SECOND);
 		monitor.received("text", 10, 131 * SECOND);
-		monitor.retry(1, 3, SECOND, "late", 131 * SECOND);
+		monitor.retry({ attempt: 1, maxAttempts: 3, delayMs: SECOND, reason: "late" }, 131 * SECOND);
 		expect(monitor.line(131 * SECOND)).toBe("compaction cancelled after 2m01s");
 		expect(monitor.phaseKey()).toBe("end:cancelled");
 	});
@@ -195,7 +198,7 @@ describe("CompactionMonitor: what the footer and the report are written from", (
 		expect(monitor.phaseKey()).toBe("waiting:0");
 		monitor.received("text", 1, 2 * SECOND);
 		expect(monitor.phaseKey()).toBe("writing:0");
-		monitor.retry(1, 3, SECOND, "503", 3 * SECOND);
+		monitor.retry({ attempt: 1, maxAttempts: 3, delayMs: SECOND, reason: "503" }, 3 * SECOND);
 		expect(monitor.phaseKey()).toBe("retrying:1");
 		monitor.requestStarted(2, 4 * SECOND);
 		expect(monitor.phaseKey()).toBe("waiting:0");

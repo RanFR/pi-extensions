@@ -30,6 +30,8 @@ const DEFAULT_TOOL_NAMES = ["bash", "read", "edit", "write", "grep", "find", "ls
 export type SubagentResult = { ok: true; text: string } | { ok: false; error: string };
 
 export interface RunSubagentOptions {
+	/** Abort signal for the run; the scheduler aborts it when the job is stopped or removed mid-fire. */
+	signal?: AbortSignal;
 	/** If true, load all extensions. If an array, only those named. Default undefined (none). */
 	extensions?: boolean | string[];
 	/** If true, load all skills. If an array, only those named. Default undefined (none). */
@@ -252,9 +254,9 @@ export async function runSubagentOnce(
 	ctx: ExtensionContext,
 	prompt: string,
 	modelStr: string,
-	signal?: AbortSignal,
 	options: RunSubagentOptions = {},
 ): Promise<SubagentResult> {
+	const { signal } = options;
 	try {
 		const agentDir = getAgentDir();
 

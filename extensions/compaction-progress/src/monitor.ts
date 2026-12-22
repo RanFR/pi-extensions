@@ -67,6 +67,15 @@ export interface CompactionEnd {
 	error?: string;
 }
 
+/** A failed request pi's retry loop will make again in `delayMs`. */
+interface RetryScheduled {
+	attempt: number;
+	maxAttempts: number;
+	delayMs: number;
+	/** Why the request failed, in pi's words. */
+	reason: string;
+}
+
 /** What the module that makes the summary call, if any, reports to the monitor. */
 export interface Progress {
 	/**
@@ -79,7 +88,7 @@ export interface Progress {
 	/** Something arrived from the model that was neither, the start of a block for instance. */
 	activity(): void;
 	/** A failed request is tried again in `delayMs`. */
-	retry(attempt: number, maxAttempts: number, delayMs: number, reason: string): void;
+	retry(retry: RetryScheduled): void;
 	/** The idle timeout of a summary request, for the hint that says when a stalled one is given up. */
 	idleTimeout(label: string | undefined): void;
 	/** Worth reading in the report, not worth a place in the footer. */
@@ -191,10 +200,10 @@ export class CompactionMonitor implements Progress {
 		if (run) run.lastEventAt = now;
 	}
 
-	retry(attempt: number, maxAttempts: number, delayMs: number, reason: string, now: number = Date.now()): void {
+	retry(retry: RetryScheduled, now: number = Date.now()): void {
 		const run = this.running();
 		if (!run) return;
-		run.retry = { attempt, maxAttempts, until: now + delayMs, reason: shorten(reason) };
+		run.retry = { attempt: retry.attempt, maxAttempts: retry.maxAttempts, until: now + retry.delayMs, reason: shorten(retry.reason) };
 		run.attempts++;
 		this.enter(run, "retrying", now);
 	}

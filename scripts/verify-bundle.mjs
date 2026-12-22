@@ -30,7 +30,7 @@ import { isExtensionEntry, locatePiPackage, repoRoot } from "./lib/pi-package.mj
 
 /**
  * Slash commands pi itself answers, from BUILTIN_SLASH_COMMANDS in
- * packages/coding-agent/src/core/slash-commands.ts (pi 1.10.0; refresh when bumping the
+ * packages/coding-agent/src/core/slash-commands.ts (pi 1.11.0; refresh when bumping the
  * devDependency). An extension command with one of these names is never reached.
  */
 const PI_BUILT_IN_COMMANDS = [

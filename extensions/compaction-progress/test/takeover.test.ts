@@ -214,7 +214,7 @@ describe("summarize", () => {
 		const mine = await summarize(event(preparation()), ctx, { settings, summaryThinking: true, progress: seen });
 		expect(mine?.compaction.summary).toMatch(/^## Goal/);
 		expect(streamSimple).toHaveBeenCalledTimes(2);
-		expect(seen.retry).toHaveBeenCalledWith(1, 2, expect.any(Number), "503 Service Unavailable");
+		expect(seen.retry).toHaveBeenCalledWith({ attempt: 1, maxAttempts: 2, delayMs: expect.any(Number), reason: "503 Service Unavailable" });
 		expect(seen.requestStarted.mock.calls).toEqual([[1], [2]]);
 		expect(seen.fellBack).not.toHaveBeenCalled();
 	});
