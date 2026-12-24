@@ -1,7 +1,7 @@
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionContext, initTheme, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import sessionNameExtension, { hasUserPrompt, readSettings, userPromptTexts } from "../src/index.ts";
+import sessionNameExtension, { hasUserPrompt, readSettings, resetProcessState, userPromptTexts } from "../src/index.ts";
 
 // BorderedLoader renders key hints through pi's global theme.
 initTheme();
@@ -226,8 +226,8 @@ function setup(options: HostOptions = {}) {
 
 afterEach(() => {
 	vi.useRealTimers();
-	// The switch of /session-name off is module level, and would outlive its test.
-	void setup().run("on");
+	// The off switch and the noticed timeout are module level, and would outlive their test.
+	resetProcessState();
 });
 
 /** AbortSignal.timeout, built on the timers the test clock turns. */
@@ -411,17 +411,43 @@ describe("automatic naming", () => {
 		expect(host.notify.mock.calls).toEqual([["Cancelled", "info"]]);
 	});
 
-	it("says nothing when the answer stays out too long: the session stays as unnamed as it was", async () => {
+	it("notices the first timeout once, and stays silent until naming lands again", async () => {
 		// AbortSignal.timeout is the one timer the test clock does not turn, so it stands in for one it does.
 		const timeout = fakeDeadline();
 		try {
+			const notice = `Could not name the session: no answer within ${CALL_TIMEOUT_MS / 1000} seconds. /session-name names it manually; further timeouts stay silent`;
+			// The first timeout says so: the request is given up on, the session stays as unnamed as it was.
 			const host = setup();
 			await host.prompt(LONG_PROMPT);
 			await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
 			await host.settled();
 			expect(host.signal(host.requests[0]!).aborted).toBe(true);
 			expect(host.names).toEqual([]);
-			expect(host.notify).not.toHaveBeenCalled();
+			expect(host.notify).toHaveBeenCalledTimes(1);
+			expect(host.notify).toHaveBeenCalledWith(notice, "warning");
+
+			// The next session's timeout stays silent: one notice per process.
+			const later = setup();
+			await later.prompt(LONG_PROMPT);
+			await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
+			await later.settled();
+			expect(later.names).toEqual([]);
+			expect(later.notify).not.toHaveBeenCalled();
+
+			// Naming lands again: the next timeout may say so once more.
+			const recovered = setup();
+			await recovered.prompt(LONG_PROMPT);
+			await recovered.settled();
+			recovered.requests[0]!.settle(answer("Fix settings page crash"));
+			await recovered.settled();
+			expect(recovered.names).toEqual(["Fix settings page crash"]);
+
+			const again = setup();
+			await again.prompt(LONG_PROMPT);
+			await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
+			await again.settled();
+			expect(again.notify).toHaveBeenCalledTimes(1);
+			expect(again.notify).toHaveBeenCalledWith(notice, "warning");
 		} finally {
 			timeout.mockRestore();
 		}

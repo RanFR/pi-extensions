@@ -15,6 +15,11 @@
  * lands when the session is switched or pi exits; print mode would otherwise lose it
  * whenever the answer came before the name.
  *
+ * A request that runs past its 20 seconds is noticed once per pi process: the first notice says
+ * the session stays unnamed and that /session-name names it by hand, the rest stay silent, and
+ * naming that lands again lets a later timeout say so once more. /session-name itself reports
+ * a timeout any time.
+ *
  * Usage:
  *   /session-name         name the session from its prompts so far, replacing its name
  *   /session-name off     no automatic naming, until pi exits or reloads
@@ -58,6 +63,20 @@ const CANCELLED: TitleOutcome = { ok: false, reason: "cancelled", error: "cancel
  * session, and the switch is meant to outlive those.
  */
 let autoNamingDisabled = false;
+
+/**
+ * Whether an automatic naming request that ran out of time has been noticed once. Module level
+ * on purpose, like the switch above: the notice belongs to the pi process, not to one session,
+ * and `/reload` or a restart clears it. Naming that lands again clears it too, so a later round
+ * of timeouts says so once more.
+ */
+let timeoutNoticeShown = false;
+
+/** Forgets what outlives sessions: the `/session-name off` switch and the noticed timeout. Exported for unit tests, which live many sessions in one process. */
+export function resetProcessState(): void {
+	autoNamingDisabled = false;
+	timeoutNoticeShown = false;
+}
 
 /** The `sessionName` block of settings.json. */
 interface SessionNameSettings {
@@ -165,6 +184,8 @@ export default function sessionNameExtension(pi: ExtensionAPI): void {
 			ctx.ui.notify(`Could not name the session: ${messageOf(error)}`, "warning");
 			return;
 		}
+		// The model answers again: a later round of timeouts may say so once more.
+		timeoutNoticeShown = false;
 		ctx.ui.notify(`Session named: ${outcome.title}`, "info");
 	}
 
@@ -233,9 +254,19 @@ export default function sessionNameExtension(pi: ExtensionAPI): void {
 			const outcome = await requestTitle(ctx.modelRegistry, { model: target.model, request: buildNamingRequest([prompt]), signal });
 			if (gone) return outcome;
 			if (outcome.ok) applyName(ctx, outcome, false);
-			// A timeout is not reported: the session stays unnamed, as it was before, and a model
-			// that serves one request at a time times out behind every long answer. /session-name says why.
-			else if (outcome.reason === "error") ctx.ui.notify(`Could not name the session: ${outcome.error}`, "warning");
+			// A notice for every timeout would only be noise: a model that serves one request at a time
+			// times out behind every long answer. The first one says anything: the session stays
+			// unnamed, /session-name names it by hand, the rest stay silent. /session-name reports a
+			// timeout any time.
+			else if (outcome.reason === "timeout") {
+				if (!timeoutNoticeShown) {
+					timeoutNoticeShown = true;
+					ctx.ui.notify(
+						`Could not name the session: ${outcome.error}. /session-name names it manually; further timeouts stay silent`,
+						"warning",
+					);
+				}
+			} else if (outcome.reason === "error") ctx.ui.notify(`Could not name the session: ${outcome.error}`, "warning");
 			return outcome;
 			// Nothing here has anyone to report to; an unhandled rejection would still take pi down.
 		}).catch(() => undefined);
